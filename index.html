@@ -250,11 +250,13 @@ st.odo = 0; st.odoTick = 0; st.rideT = 0; st.showMine = false;
 // Memory kept on this phone only (never sent anywhere): fixed spots (R7-style lockouts), units you labeled, and your own devices.
 // Fleet-style gear switched on less than 12 h ago (vehicle gear) is never stored by location; ordinary devices are never stored.
 const jget = (k, d) => { try { return JSON.parse(store[k] || '') || d; } catch (e) { return d; } };
-const mem = {lock: jget('kbLock', []), seen: jget('kbSeen', []).filter(x => now() - x.t < 3 * 86400000), not: jget('kbNot', {}), cop: jget('kbCop', {}), own: jget('kbOwn', {})};
+const mem = {lock: jget('kbLock', []), seen: jget('kbSeen', []).filter(x => now() - x.t < 3 * 86400000), not: jget('kbNot', {}), cop: jget('kbCop', {}), own: jget('kbOwn', {}),
+  fp: jget('kbFp', {})};  // model fingerprint -> {yes, no, t}: your answers to alerts. Type-level (a model of gear), not a unit.
 function saveMem() {
   try {
     store.kbLock = JSON.stringify(mem.lock.slice(-300)); store.kbSeen = JSON.stringify(mem.seen.slice(-200));
     store.kbNot = JSON.stringify(mem.not); store.kbCop = JSON.stringify(mem.cop); store.kbOwn = JSON.stringify(mem.own);
+    store.kbFp = JSON.stringify(mem.fp);
   } catch (e) {}
 }
 const LOCK_M = 400, r3 = x => Math.round(x * 1000) / 1000;
@@ -292,10 +294,20 @@ function maker(n) {
   if (n.oui && n.oui !== '000000') return 'Maker ID ' + n.oui.toUpperCase().match(/../g).join(':');
   return '';
 }
-function alertLevel(n) {  // 2 likely fleet / police gear, 1 possible, 0 none (board v3 sends it; older boards: from the kind)
+// Learned fingerprints: when you answer "Yes, cop", that gear's model fingerprint is remembered. Any network with the same
+// fingerprint then alerts, even a faint one with no name. Same model on for days = probably fixed gear: only "possible".
+function fpInfo(n) { const f = n.ieh && mem.fp[n.ieh]; return f && f.yes > f.no ? f : null; }
+function fpLevel(n) {
+  const f = fpInfo(n);
+  if (!f) return 0;
+  const up = upMinNow(n), old = n.upMin != null && (up == null || up >= 4320);
+  if (old) return 1;
+  return f.yes >= 2 || (n.flags & 2) || (up != null && up < 720) ? 2 : 1;
+}
+function alertLevel(n) {  // 2 likely fleet / police gear, 1 possible, 0 none (board v3 sends a tier; older boards: from the kind)
   if (mem.cop[n.id]) return 2;
-  if (n.tier != null && !isNaN(n.tier)) return n.tier;
-  return kindInfo(n.kind).cat === 'police' ? 2 : 0;
+  const base = n.tier != null && !isNaN(n.tier) ? n.tier : kindInfo(n.kind).cat === 'police' ? 2 : 0;
+  return Math.max(base, fpLevel(n));
 }
 function catOf(n) {
   const l = alertLevel(n), c = kindInfo(n.kind).cat;
@@ -309,7 +321,8 @@ function titleOf(n) {
   return kindInfo(n.kind).name;
 }
 function whyWords(n) {
-  const w = [], up = upMinNow(n);
+  const w = [], up = upMinNow(n), fp = fpInfo(n);
+  if (fp) w.push(`same fingerprint as ${fp.yes === 1 ? 'a cop' : fp.yes + ' cops'} you marked`);
   if (n.vendor && FV_WORDS[n.vendor]) w.push(`${FV_WORDS[n.vendor]} maker ID`);
   if (n.known & 0x06) w.push('Axon-style name'); else if (n.known & 0x19) w.push('fleet-style name');
   if (n.flags & 2) w.push('hidden name');
@@ -348,7 +361,10 @@ function onInfo(f) {
   if (v3) {
     n.tier = +f[19]; n.vendor = +f[20]; n.flags2 = parseInt(f[21], 16) || 0; n.sta = +f[22]; n.util = +f[23]; n.txp = +f[24];
     n.nss = +f[25]; n.clients = +f[26]; n.data = +f[27]; n.ciphers = parseInt(f[28], 16) || 0; n.brand = +f[29];
-    n.shape = f.slice(30).join(',').trim();
+    if (p >= 4 || (p == null && f.length === 32)) {  // protocol 4: model fingerprint before the name shape
+      n.ieh = /^[0-9a-f]{8}$/.test(f[30]) ? f[30] : '';
+      n.shape = f.slice(31).join(',').trim();
+    } else n.shape = f.slice(30).join(',').trim();
   } else n.shape = f.slice(19).join(',').trim();
   if (!n.last) heard(n.id, +f[3]);
   if (isNew) n.first = now();
@@ -503,6 +519,7 @@ function policeAlert(n) {
   }
   if (prev && t - prev < 600000 && lvl <= (n.alertLvl || 0)) return;  // same gear again within 10 min: banner only
   alerted.set(n.id, t); n.alertLvl = lvl; n.dismissed = 0;
+  if (fpLevel(n) > (n.tier || 0) && n.ch) sendCmd(`FOCUS ${n.ch}`);  // learned match: tell the board to stay on its channel
   const why = whyWords(n);
   addEvent(`${lvl >= 2 ? '' : 'Possible: '}${titleOf(n)}, ${nearWord(n.rssi)} (${n.rssi} dBm)${why ? ' · ' + why : ''}`, lvl >= 2 ? 'police' : 'warn');
   if (!keepCur) { const a = $('#alert'); a.style.animation = 'none'; void a.offsetWidth; a.style.animation = ''; }
@@ -704,6 +721,7 @@ function memAction(n, what) {
   if (what === 'unown') { delete mem.own[n.id]; n.mine = false; }
   if (what === 'forget') {
     delete mem.not[n.id]; delete mem.cop[n.id];
+    if (n.ieh) delete mem.fp[n.ieh];
     mem.lock = mem.lock.filter(l => l.id !== n.id); mem.seen = mem.seen.filter(x => x.id !== n.id);
     toast('Forgotten');
   }
@@ -756,6 +774,7 @@ function updateCard(n, t) {
     ['Encryption', bitWords(n.ciphers || 0, CI_WORDS)],
     ['Features', bitWords(n.flags2 || 0, F2_WORDS)],
     ['Maker', mk || 'not shared'],
+    ['Fingerprint', n.ieh ? `<span class="mono">${n.ieh}</span>` + (mem.fp[n.ieh] ? ` · your answers for this model: ${mem.fp[n.ieh].yes} cop, ${mem.fp[n.ieh].no} not` : '') : ''],
     ['Address', n.flags & 1 ? 'Private, changes over time (phones, mesh gear)' : n.kind ? 'Fixed (same every day)' : ''],
     ['Name', n.flags & 2 ? 'Hidden' : n.shape ? `<span class="mono">${esc(n.shape)}</span> (${n.slen} characters; A capital, a small letter, 9 digit)` : ''],
     ['On for', upWords(n)],
@@ -767,10 +786,10 @@ function updateCard(n, t) {
   setH(more, 0,
     `<svg class="spark" viewBox="0 0 300 46" preserveAspectRatio="none"><path d="M0 ${46 - 30 / 70 * 46}H300" stroke="#28303b" stroke-dasharray="4 4"/>` +
     `<path d="${path}" fill="none" stroke="${c.color}" stroke-width="2"/></svg>` +
-    '<dl>' + rows.map(([a, b]) => `<dt>${a}</dt><dd>${a === 'Name' || a === 'ID' ? b : esc(b)}</dd>`).join('') + '</dl>' +
+    '<dl>' + rows.map(([a, b]) => `<dt>${a}</dt><dd>${a === 'Name' || a === 'ID' || a === 'Fingerprint' ? b : esc(b)}</dd>`).join('') + '</dl>' +
     '<div class="hint">Signal graph: last 2 minutes; the dashed line is "very close". Gear that turned on minutes ago is often in a vehicle.</div>' +
     '<div class="memrow">' + (isMine(n) ? '<button data-mem="unown">Not mine, show it</button>' : '<button data-mem="own">This is mine, hide it</button>') +
-    (mem.not[n.id] || mem.cop[n.id] || mem.lock.some(l => l.id === n.id) || mem.seen.some(x => x.id === n.id) ? '<button data-mem="forget">Forget what it learned about this one</button>' : '') +
+    (mem.not[n.id] || mem.cop[n.id] || (n.ieh && mem.fp[n.ieh]) || mem.lock.some(l => l.id === n.id) || mem.seen.some(x => x.id === n.id) ? '<button data-mem="forget">Forget what it learned about this one</button>' : '') +
     '</div>');
 }
 
@@ -824,6 +843,7 @@ function render() {
   const mineN = all.filter(n => isMine(n) || n.ride).length, nLock = new Set(mem.lock.map(l => l.id)).size;
   setH($('#memLine'), 0, `Remembered on this phone: ${mem.lock.length} quiet spot${mem.lock.length === 1 ? '' : 's'} (${nLock} device${nLock === 1 ? '' : 's'})` +
     ` · ${Object.keys(mem.cop).length} you marked police · ${Object.keys(mem.not).length} you said not a cop` +
+    ` · ${Object.values(mem.fp).filter(f => f.yes > f.no).length} police fingerprints learned` +
     (mineN ? ` · <span id="mine">${mineN} yours / riding with you (${st.showMine ? 'hide' : 'show'})</span>` : ''));
   $('#health').textContent = m === 'off' ? '' :
     `Board: listening on channel ${b.ch ?? '–'} · ${b.fps ?? 0} Wi-Fi packets/s · ${(b.dropped || 0) + (b.liveDropped || 0)} lost` +
@@ -877,7 +897,7 @@ function demoNet(kind, extra) {
     tier: 0, vendor: 0, f2: kind === 'wifi' ? pick([0x0010, 0x0230, 0x0000, 0x0820]) : 0, sta: kind === 'wifi' && Math.random() < 0.3 ? Math.floor(Math.random() * 9) : -1,
     util: Math.floor(Math.random() * 120), txp: -128, nss: pick([1, 2, 2, 4]), ci: 1,
     clients: Math.random() < 0.35 ? 1 + Math.floor(Math.random() * 5) : 0, data: 0,
-    brand: kind === 'car-hotspot' ? 1 + Math.floor(Math.random() * 29) : kind === 'phone-hotspot' ? 100 + Math.floor(Math.random() * 6) : 0}, extra || {});
+    ieh: hex(8), brand: kind === 'car-hotspot' ? 1 + Math.floor(Math.random() * 29) : kind === 'phone-hotspot' ? 100 + Math.floor(Math.random() * 6) : 0}, extra || {});
 }
 function demoRssi(d) {
   if (d.path) return Math.round(d.path(demoTick - d.born));
@@ -887,7 +907,7 @@ function startDemo() {
   audioUnlock();
   nets.clear(); open.clear(); alerted.clear(); countHist.length = 0; $('#list').innerHTML = '';
   demoTick = 0; demoMarks = 0; demoNets = Array.from({length: 18}, () => demoNet());
-  st.board = {fw: 'demo', boot: 'demo', proto: 3};
+  st.board = {fw: 'demo', boot: 'demo', proto: 4};
   setMode('demo');
   addEvent('Demo started: everything shown is fake', 'warn');
   demoTimer = setInterval(demoStep, 1000);
@@ -902,9 +922,10 @@ function stopDemo(quiet) {
 function demoStep() {
   demoTick++;
   if (demoTick === 6) demoNets.push(demoNet('CRADLEPOINT', {ch: 44, w1: 'Cradlepoint', w2: 'IBR900', shape: 'AAA999-999', up: 41, flags: 0x7c, known: 8, akm: '82',
-    tier: 2, vendor: 1, clients: 3, life: 70, path: s => s < 32 ? -93 + s : s < 42 ? -61 : -61 - (s - 42) * 1.3}));
+    tier: 2, vendor: 1, clients: 3, ieh: 'c0ffee01', life: 70, path: s => s < 32 ? -93 + s : s < 42 ? -61 : -61 - (s - 42) * 1.3}));
   if (demoTick === 40) demoNets.push(demoNet('VEHICLE-LIKE', {ch: 6, shape: '', up: 23, flags: 0x76, akm: '81', tier: 1, f2: 0x0001, clients: 2,
     life: 30, path: s => -90 + s * 0.5}));
+  if (demoTick === 100) demoNets.push(demoNet('hidden', {ch: 1, shape: '', up: 35, flags: 0x76, ieh: 'c0ffee01', life: 40, path: s => -94 + s * 0.4}));
   if (demoTick === 75) demoNets.push(demoNet('AXON-BODYCAM', {ch: 149, shape: 'AA9-AAAA9999', up: 300, flags: 0x7c, known: 4, tier: 2, life: 40, path: s => -88 + s * 0.6}));
   demoNets = demoNets.filter(d => demoTick - d.born < d.life);
   while (demoNets.length < 14 + Math.round(6 * Math.sin(demoTick / 20))) demoNets.push(demoNet());
@@ -916,7 +937,7 @@ function demoStep() {
     d.sent = true;
     d.data = d.clients ? 5 + Math.floor(Math.random() * 400) : 0;
     lines.push(`I,${d.id},${d.ch},${r},${d.kind},${d.gen},${d.flags.toString(16)},${d.known.toString(16).padStart(4, '0')},${d.akm},${d.ch > 14 ? 2 : 0},108,US,100,${d.up},${d.shape.length},${d.flags & 1 ? '000000' : hex(6)},${r},${d.w1},${d.w2},` +
-      `${d.tier},${d.vendor},${d.f2.toString(16).padStart(4, '0')},${d.sta},${d.util},${d.txp},${d.nss},${d.clients},${d.data},${d.ci.toString(16).padStart(2, '0')},${d.brand},${d.shape}`);
+      `${d.tier},${d.vendor},${d.f2.toString(16).padStart(4, '0')},${d.sta},${d.util},${d.txp},${d.nss},${d.clients},${d.data},${d.ci.toString(16).padStart(2, '0')},${d.brand},${d.ieh},${d.shape}`);
   }
   lines.forEach(handleLine);
   render();
@@ -957,6 +978,13 @@ document.querySelectorAll('[data-ans]').forEach(b => b.onclick = () => {
   const word = code === 1 ? 'alert' : code === 5 ? 'not cop' : 'unseen';
   if (!sendCmd(`MARK ${code} ${word} ${id}`.slice(0, 29))) { toast('Not connected.'); return; }
   answered.add(id);
+  const net = nets.get(id), h = net && net.ieh;
+  if (h && (code === 1 || code === 5)) {
+    const fp = mem.fp[h] || (mem.fp[h] = {yes: 0, no: 0, t: 0});
+    if (code === 1) fp.yes++; else fp.no++;
+    fp.t = now();
+    if (code === 1 && fp.yes > fp.no) addEvent('Learned its fingerprint as police: same-model gear will alert from now on, even faint and unnamed', 'good');
+  }
   if (code === 1) { mem.cop[id] = now(); delete mem.not[id]; }
   if (code === 5) { mem.not[id] = now(); delete mem.cop[id]; const g = here(); if (g) lockSpot(id, g, 'you said not a cop'); }
   saveMem();
