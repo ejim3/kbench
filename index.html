@@ -9,7 +9,7 @@
 :root{--bg:#0b0d10;--card:#151a21;--card2:#1d232c;--line:#28303b;--text:#eaf0f7;--muted:#8e9aaa;--good:#3ddc84;--warn:#ffb020;--bad:#ff4d4f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.35 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
-body{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)}
+body{padding-bottom:calc(env(safe-area-inset-bottom) + 114px)}
 button{font:inherit;color:inherit;cursor:pointer}
 header{position:sticky;top:0;z-index:5;background:rgba(11,13,16,.95);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
   padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;border-bottom:1px solid var(--line);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
@@ -36,6 +36,11 @@ main{max-width:680px;margin:0 auto;padding:10px}
 #aClose{background:none;border:0;font-size:20px;padding:2px 6px;color:#ff9a9b}
 #aTitle{font-size:22px;font-weight:800;margin:4px 0 2px}
 #aSub{font-size:16px;color:#ffd0d0}
+#aAsk{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
+#aAsk span{font-size:14px;font-weight:700;color:#ffd0d0;margin-right:2px}
+#aAsk button{flex:1 1 auto;padding:10px 8px;border-radius:10px;border:1px solid #a33;background:#5a1418;font-weight:700;font-size:15px}
+#aAsk.done{display:none}
+.mhint{font-size:12px;color:var(--muted);text-align:center;margin:0 0 5px}
 .sumtop{display:flex;align-items:center;gap:12px}
 .big{font-size:52px;font-weight:800;line-height:1}
 .lbl{color:var(--muted);font-size:15px}
@@ -117,6 +122,8 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(11,13,16
     <div class="a-top"><span class="a-tag">POLICE-STYLE GEAR</span><button id="aClose" aria-label="Dismiss">✕</button></div>
     <div id="aTitle"></div>
     <div id="aSub"></div>
+    <div id="aAsk"><span>Is it a cop?</span>
+      <button data-ans="1">Yes, cop</button><button data-ans="5">Not a cop</button><button data-ans="6">Can't see it</button></div>
   </section>
 
   <section id="sum" class="panel">
@@ -143,6 +150,7 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(11,13,16
 
 <footer>
   <div id="chips" hidden><span id="chipsLbl">What was it? (optional)</span><div id="chipRow"></div></div>
+  <div class="mhint">Tap as it passes you, then answer the questions</div>
   <div class="marks">
     <button class="m p" data-m="1"><span>🚓</span>Police</button>
     <button class="m a" data-m="2"><span>🚑</span>Amb / Fire</button>
@@ -180,21 +188,24 @@ const FILTERS = {
   moving: c => c === 'car' || c === 'phone' || c === 'transit' || c === 'mesh' || c === 'police',
   fixed: c => c === 'router' || c === 'hidden',
 };
-const MARK_NAMES = ['mark', 'police', 'ambulance/fire', 'bus/fleet', 'missed one'];
+const MARK_NAMES = ['mark', 'police', 'ambulance/fire', 'bus/fleet', 'missed one', 'alert: not a cop', 'alert: not seen'];
 const CHIPS = {
   0: ['Police', 'Ambulance', 'Fire', 'Bus/fleet', 'Nothing'],
   1: ['Tahoe', 'Explorer', 'Charger', 'Durango', 'F-150', 'Motorcycle', 'Unmarked'],
   2: ['Ambulance', 'Fire engine', 'Fire SUV'],
   3: ['City bus', 'School bus', 'Tow truck', 'Utility truck', 'Delivery van'],
   4: ['Marked car', 'Unmarked', 'Motorcycle', 'Tahoe', 'Explorer'],
+  5: ['Bus', 'Tow truck', 'Utility truck', 'Work van', 'Ambulance', 'Fire truck', 'Regular car'],
+  6: [],
 };
+const WHERE = ['Parked', 'Oncoming', 'Ahead, same way', 'Behind us', 'Cross street'];  // second question after a vehicle mark
 
 const store = (() => { try { const t = window.localStorage; t.setItem('kbT', '1'); return t; } catch (e) { return {}; } })();  // some viewers block storage
 const st = {mode: 'off', device: null, rx: null, tx: null, wq: Promise.resolve(), buf: '', board: {}, lastData: 0,
   gps: null, gpsState: 'off', gpsWatch: null, gpsSent: null, gpsSentT: 0,
   filter: store.kbFilter || 'all', sound: store.kbSound !== '0', voice: store.kbVoice === '1', userStop: false};
 const nets = new Map(), open = new Set(), alerted = new Map(), countHist = [], events = [];
-let alertId = null, ac = null;
+let alertId = null, ac = null, answered = new Set(), linkLostT = null, linkLostSaid = false;
 const now = () => Date.now();
 
 // ---------- words ----------
@@ -277,7 +288,7 @@ function handleLine(line) {
     case 'I': onInfo(f); break;
     case 'F': { const n = getNet(f[1]); if (!n.kind) { n.kind = f[4]; n.ch = +f[2]; } heard(n.id, +f[3]); policeAlert(n); break; }
     case 'M': {
-      const no = f[1], code = +f[2], name = f[3] || MARK_NAMES[code] || 'mark';
+      const no = f[1], code = +f[2], name = (code > 4 && MARK_NAMES[code]) || f[3] || MARK_NAMES[code] || 'mark';
       toast(`Saved mark ${no}: ${name}`);
       addEvent(`Mark ${no} saved: ${name}`, 'good');
       showChips(code, no);
@@ -308,10 +319,10 @@ function audioUnlock() {
     g.gain.value = 0.0001; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.02);
   } catch (e) {}
 }
-function beep() {
+function beep(pattern) {
   if (!st.sound || !ac) return;
   let t = ac.currentTime + 0.02;
-  for (const [hz, d] of [[880, .16], [0, .08], [880, .16], [0, .08], [1320, .34]]) {
+  for (const [hz, d] of pattern || [[880, .16], [0, .08], [880, .16], [0, .08], [1320, .34]]) {
     if (hz) {
       const o = ac.createOscillator(), g = ac.createGain();
       o.type = 'square'; o.frequency.value = hz;
@@ -325,9 +336,14 @@ function speak(text) {
   if (!st.voice || !('speechSynthesis' in window)) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch (e) {}
 }
+function speakAlways(text) {  // link problems are spoken even with Voice off, as long as Sound is on
+  if (!st.sound || !('speechSynthesis' in window)) return;
+  try { const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch (e) {}
+}
 function policeAlert(n) {
   const t = now(), prev = alerted.get(n.id);
   alertId = n.id;
+  $('#aAsk').classList.toggle('done', answered.has(n.id));
   $('#alert').hidden = false;
   updateAlert();
   if (prev && t - prev < 600000) return;  // same gear again within 10 min: banner only
@@ -391,16 +407,26 @@ async function openGatt() {
   sendCmd('TIME ' + Date.now());
   sendGps(true);
   addEvent('Connected to the board', 'good');
+  clearTimeout(linkLostT);
+  if (linkLostSaid) { linkLostSaid = false; beep([[660, .12], [0, .06], [990, .2]]); speakAlways('Board back'); }
 }
 function onDisconnected() {
   st.rx = st.tx = null;
   if (st.userStop) { setMode('off'); addEvent('Disconnected'); return; }
   setMode('reconnecting');
   addEvent('Lost the board, reconnecting…', 'warn');
+  clearTimeout(linkLostT);
+  linkLostT = setTimeout(() => {  // only speak up if it stays lost; quick blips reconnect on their own
+    if (st.mode === 'live' || st.mode === 'off' || st.mode === 'demo') return;
+    linkLostSaid = true;
+    beep([[440, .22], [0, .1], [330, .4]]);
+    speakAlways('Board disconnected');
+    toast('Lost the board. It keeps recording; reconnecting…');
+  }, 6000);
   let delay = 800;
   const again = async () => {
     if (st.mode !== 'reconnecting') return;
-    try { await openGatt(); } catch (e) { delay = Math.min(delay * 1.6, 8000); setTimeout(again, delay); }
+    try { await openGatt(); } catch (e) { setMode('reconnecting'); delay = Math.min(delay * 1.6, 8000); setTimeout(again, delay); }  // openGatt set 'connecting'; put it back or the retry loop stops
   };
   setTimeout(again, delay);
 }
@@ -452,24 +478,31 @@ function addEvent(text, cls) {
     `<li class="${e.cls}"><time>${e.t.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', second: '2-digit'})}</time>${esc(e.text)}</li>`).join('');
 }
 function showChips(code, no) {
+  const list = CHIPS[code] || CHIPS[0];
+  if (!list.length) return;
+  const where = code === 1 || code === 2 || code === 4;
+  chipStage(list, `Mark ${no}: what was it? (optional)`, where ? () => chipStage(WHERE, `Mark ${no}: where was it?`) : null);
+}
+function hideChips() { $('#chips').hidden = true; document.body.style.paddingBottom = ''; }
+function chipStage(list, lbl, next) {
   const row = $('#chipRow'), box = $('#chips');
   row.innerHTML = '';
-  for (const label of [...(CHIPS[code] || CHIPS[0]), 'Other…']) {
+  for (const label of [...list, 'Other…']) {
     const b = document.createElement('button');
     b.textContent = label;
     b.onclick = () => {
       let text = label;
       if (label === 'Other…') { text = (prompt('What was it? (a few words)') || '').trim().slice(0, 24); if (!text) return; }
       sendCmd('NOTE ' + text);
-      box.hidden = true;
+      if (next) next(); else hideChips();
     };
     row.appendChild(b);
   }
-  $('#chipsLbl').textContent = `Mark ${no}: what was it? (optional)`;
+  $('#chipsLbl').textContent = lbl;
   box.hidden = false;
-  document.body.style.paddingBottom = 'calc(env(safe-area-inset-bottom) + 150px)';
+  document.body.style.paddingBottom = 'calc(env(safe-area-inset-bottom) + 168px)';
   clearTimeout(showChips.t);
-  showChips.t = setTimeout(() => { box.hidden = true; document.body.style.paddingBottom = ''; }, 15000);
+  showChips.t = setTimeout(hideChips, 15000);
 }
 function barsSvg(r, color) {
   const b = r >= -60 ? 4 : r >= -70 ? 3 : r >= -80 ? 2 : r >= -90 ? 1 : 0;
@@ -655,7 +688,7 @@ function demoStep() {
 }
 function demoCmd(cmd) {
   const m = cmd.match(/^MARK (\d)/), n = cmd.match(/^NOTE (.*)/);
-  if (m) setTimeout(() => { demoMarks++; handleLine(`M,${demoMarks},${m[1]},${MARK_NAMES[+m[1]]}`); }, 150);
+  if (m) setTimeout(() => { demoMarks++; handleLine(`M,${demoMarks},${m[1]},${+m[1] < 5 ? MARK_NAMES[+m[1]] : 'mark'}`); }, 150);
   if (n) setTimeout(() => handleLine(`O,${demoMarks},${n[1]}`), 150);
 }
 
@@ -681,6 +714,16 @@ $('#conn').onclick = () => {
   else if (st.mode === 'live' && confirm('Disconnect from the board?')) { st.userStop = true; st.device.gatt.disconnect(); }
 };
 $('#aClose').onclick = () => { $('#alert').hidden = true; alertId = null; };
+document.querySelectorAll('[data-ans]').forEach(b => b.onclick = () => {
+  audioUnlock();
+  const id = alertId, code = +b.dataset.ans;
+  if (!id) return;
+  const word = code === 1 ? 'alert' : code === 5 ? 'not cop' : 'unseen';
+  if (!sendCmd(`MARK ${code} ${word} ${id}`.slice(0, 29))) { toast('Not connected.'); return; }
+  answered.add(id);
+  $('#aAsk').classList.add('done');
+  addEvent(`Alert answered: ${b.textContent}`, 'good');
+});
 $('#sndB').onclick = () => { st.sound = !st.sound; store.kbSound = st.sound ? '1' : '0'; audioUnlock(); if (st.sound) beep(); render(); };
 $('#voiceB').onclick = () => { st.voice = !st.voice; store.kbVoice = st.voice ? '1' : '0'; if (st.voice) speak('Voice alerts on'); render(); };
 if (!navigator.bluetooth) {
