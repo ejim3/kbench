@@ -40,6 +40,18 @@ main{max-width:680px;margin:0 auto;padding:10px}
 #aAsk span{font-size:14px;font-weight:700;color:#ffd0d0;margin-right:2px}
 #aAsk button{flex:1 1 auto;padding:10px 8px;border-radius:10px;border:1px solid #a33;background:#5a1418;font-weight:700;font-size:15px}
 #aAsk.done{display:none}
+#aWhy{font-size:14px;color:#ffb3b3;margin-top:3px}
+#alert.maybe{background:#33240a;border-color:var(--warn);animation:flashA 1s 4}
+@keyframes flashA{50%{background:#5c400c}}
+#alert.maybe .a-tag,#alert.maybe #aClose{color:#ffcf70}
+#alert.maybe #aSub,#alert.maybe #aAsk span{color:#ffe2a8}
+#alert.maybe #aWhy{color:#ffd58a}
+#alert.maybe #aAsk button{border-color:#a7741a;background:#4a3409}
+.card.maybe{box-shadow:0 0 0 2px var(--warn) inset}
+.chip.with{background:#123040;color:#7cc8ff}
+.memrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.memrow button{padding:7px 11px;border-radius:10px;border:1px solid var(--line);background:var(--card2);font-size:13px;font-weight:600}
+#mine{text-decoration:underline;cursor:pointer}
 .mhint{font-size:12px;color:var(--muted);text-align:center;margin:0 0 5px}
 .sumtop{display:flex;align-items:center;gap:12px}
 .big{font-size:52px;font-weight:800;line-height:1}
@@ -108,6 +120,7 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(11,13,16
   <span class="sp"></span>
   <button class="pill icon" id="sndB">Sound</button>
   <button class="pill icon" id="voiceB">Voice</button>
+  <button class="pill icon" id="testB">🔊 Test</button>
 </header>
 <main>
   <section id="start" class="panel">
@@ -115,13 +128,15 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(11,13,16
     <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
     <button id="connectBig" class="bigbtn">Connect to the board</button>
     <button id="demoBtn" class="ghost">Try the demo (fake data)</button>
+    <p class="tiny"><b>Before you drive:</b> tap 🔊 Test (top right) and turn the volume up with the side buttons while it plays.</p>
     <p class="tiny">Keep this page on screen while driving; the iPhone pauses it in the background. The board keeps recording either way.</p>
   </section>
 
   <section id="alert" hidden>
-    <div class="a-top"><span class="a-tag">POLICE-STYLE GEAR</span><button id="aClose" aria-label="Dismiss">✕</button></div>
+    <div class="a-top"><span class="a-tag" id="aTag">POLICE-STYLE GEAR</span><button id="aClose" aria-label="Dismiss">✕</button></div>
     <div id="aTitle"></div>
     <div id="aSub"></div>
+    <div id="aWhy"></div>
     <div id="aAsk"><span>Is it a cop?</span>
       <button data-ans="1">Yes, cop</button><button data-ans="5">Not a cop</button><button data-ans="6">Can't see it</button></div>
   </section>
@@ -133,7 +148,9 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(11,13,16
     </div>
     <div class="sumrow" id="split"></div>
     <div class="sumrow" id="closest"></div>
+    <div class="sumrow" id="cars"></div>
     <div class="health" id="health"></div>
+    <div class="health" id="memLine"></div>
   </section>
 
   <nav id="filters">
@@ -171,6 +188,16 @@ const KIND = {
   'CAR#-5G': {cat: 'police', name: 'Vehicle router (car-number name)'},
   'CRADLEPOINT': {cat: 'police', name: 'Fleet router (Cradlepoint)'},
   'SIERRA': {cat: 'police', name: 'Fleet router (Sierra Wireless)'},
+  'PEPLINK': {cat: 'police', name: 'Fleet router (Peplink)'},
+  'INSEEGO': {cat: 'police', name: 'Mobile hotspot (Inseego)'},
+  'DIGI': {cat: 'police', name: 'Fleet router (Digi)'},
+  'GETAC': {cat: 'police', name: 'In-car computer gear (Getac)'},
+  'WATCHGUARD': {cat: 'police', name: 'Police camera gear (WatchGuard)'},
+  'DIGITALALLY': {cat: 'police', name: 'Police camera gear (Digital Ally)'},
+  'COBAN': {cat: 'police', name: 'Police camera gear (Coban)'},
+  'UTILITY': {cat: 'police', name: 'Police camera / router gear (Utility Inc)'},
+  'KUSTOM': {cat: 'police', name: 'Police radar / camera gear (Kustom Signals)'},
+  'VEHICLE-LIKE': {cat: 'maybe', name: 'Possible vehicle network'},
   'car-hotspot': {cat: 'car', name: "Car's built-in Wi-Fi"},
   'phone-hotspot': {cat: 'phone', name: 'Phone hotspot'},
   'transit': {cat: 'transit', name: 'Bus / transit Wi-Fi'},
@@ -179,13 +206,13 @@ const KIND = {
   'wifi': {cat: 'router', name: 'Home / business router'},
 };
 const CAT = {
-  police: {color: '#ff4d4f', label: 'Police-style'}, car: {color: '#ffb020', label: 'Car'}, phone: {color: '#4da3ff', label: 'Phone hotspot'},
+  police: {color: '#ff4d4f', label: 'Police-style'}, maybe: {color: '#ff8a3d', label: 'Possible fleet'}, car: {color: '#ffb020', label: 'Car'}, phone: {color: '#4da3ff', label: 'Phone hotspot'},
   transit: {color: '#b07cff', label: 'Transit'}, mesh: {color: '#36c5b0', label: 'Phone / mesh'}, router: {color: '#8a95a3', label: 'Router'},
   hidden: {color: '#5d6673', label: 'Hidden'},
 };
 const FILTERS = {
-  all: () => true, police: c => c === 'police',
-  moving: c => c === 'car' || c === 'phone' || c === 'transit' || c === 'mesh' || c === 'police',
+  all: () => true, police: c => c === 'police' || c === 'maybe',
+  moving: c => c === 'car' || c === 'phone' || c === 'transit' || c === 'mesh' || c === 'police' || c === 'maybe',
   fixed: c => c === 'router' || c === 'hidden',
 };
 const MARK_NAMES = ['mark', 'police', 'ambulance/fire', 'bus/fleet', 'missed one', 'alert: not a cop', 'alert: not seen'];
@@ -198,6 +225,17 @@ const CHIPS = {
   5: ['Bus', 'Tow truck', 'Utility truck', 'Work van', 'Ambulance', 'Fire truck', 'Regular car'],
   6: [],
 };
+// Board protocol 3 extras: maker of fleet gear (from the address prefix) and type-level make of car / phone hotspots (from the name)
+const FV_WORDS = ['', 'Cradlepoint', 'Sierra Wireless', 'Digi', 'Peplink', 'Inseego', 'Axon', 'Getac', 'WatchGuard', 'Digital Ally', 'Coban', 'Utility Inc', 'Kustom Signals'];
+const CAR_MAKES = ['Chevrolet', 'GMC', 'Buick', 'Cadillac', 'Ford', 'Ford', 'Ford', 'Toyota', 'Lexus', 'Honda', 'Acura', 'Audi', 'Mercedes', 'Mercedes', 'BMW',
+  'Volvo', 'Jeep', 'Jeep / Dodge / Ram', 'Kia', 'Hyundai', 'Nissan', 'Infiniti', 'Subaru', 'Mazda', 'Tesla', 'Rivian', 'Porsche', 'Lincoln', 'Volkswagen'];
+const PHONE_KINDS = ['iPhone', 'Samsung Galaxy', 'Google Pixel', 'Android', 'OnePlus', 'Motorola', '', '', ''];
+const brandName = b => b >= 1 && b <= CAR_MAKES.length ? CAR_MAKES[b - 1] : b >= 100 && b < 100 + PHONE_KINDS.length ? PHONE_KINDS[b - 100] : '';
+const F2_WORDS = [[0x0001, 'fast roaming (802.11r)'], [0x0002, 'interworking'], [0x0004, 'Passpoint'], [0x0008, 'Wi-Fi Direct'], [0x0010, 'load report'],
+  [0x0020, '802.11k'], [0x0040, 'several networks on one radio'], [0x0080, 'neighbor report'], [0x0100, 'protected management (required)'],
+  [0x0200, 'protected management'], [0x0400, 'power report'], [0x0800, 'WPS'], [0x1000, 'mesh']];
+const CI_WORDS = [[0x01, 'AES-CCMP'], [0x02, 'GCMP'], [0x04, 'TKIP (old)'], [0x08, 'CCMP-256'], [0x10, 'GCMP-256'], [0x20, 'WEP (very old)']];
+const bitWords = (v, list) => list.filter(([b]) => v & b).map(([, w]) => w).join(', ');
 const WHERE = ['Parked', 'Oncoming', 'Ahead, same way', 'Behind us', 'Cross street'];  // second question after a vehicle mark
 
 const store = (() => { try { const t = window.localStorage; t.setItem('kbT', '1'); return t; } catch (e) { return {}; } })();  // some viewers block storage
@@ -207,6 +245,20 @@ const st = {mode: 'off', device: null, rx: null, tx: null, wq: Promise.resolve()
 const nets = new Map(), open = new Set(), alerted = new Map(), countHist = [], events = [];
 let alertId = null, ac = null, answered = new Set(), linkLostT = null, linkLostSaid = false;
 const now = () => Date.now();
+st.odo = 0; st.odoTick = 0; st.rideT = 0; st.showMine = false;
+
+// Memory kept on this phone only (never sent anywhere): fixed spots (R7-style lockouts), units you labeled, and your own devices.
+// Fleet-style gear switched on less than 12 h ago (vehicle gear) is never stored by location; ordinary devices are never stored.
+const jget = (k, d) => { try { return JSON.parse(store[k] || '') || d; } catch (e) { return d; } };
+const mem = {lock: jget('kbLock', []), seen: jget('kbSeen', []).filter(x => now() - x.t < 3 * 86400000), not: jget('kbNot', {}), cop: jget('kbCop', {}), own: jget('kbOwn', {})};
+function saveMem() {
+  try {
+    store.kbLock = JSON.stringify(mem.lock.slice(-300)); store.kbSeen = JSON.stringify(mem.seen.slice(-200));
+    store.kbNot = JSON.stringify(mem.not); store.kbCop = JSON.stringify(mem.cop); store.kbOwn = JSON.stringify(mem.own);
+  } catch (e) {}
+}
+const LOCK_M = 400, r3 = x => Math.round(x * 1000) / 1000;
+function here() { const g = st.gps; return g && now() - g.t < 20000 && g.acc < 100 ? g : null; }
 
 // ---------- words ----------
 const nearWord = r => r >= -50 ? 'right next to you' : r >= -60 ? 'very close' : r >= -70 ? 'close' : r >= -80 ? 'nearby' : r >= -88 ? 'far' : 'very far';
@@ -240,6 +292,31 @@ function maker(n) {
   if (n.oui && n.oui !== '000000') return 'Maker ID ' + n.oui.toUpperCase().match(/../g).join(':');
   return '';
 }
+function alertLevel(n) {  // 2 likely fleet / police gear, 1 possible, 0 none (board v3 sends it; older boards: from the kind)
+  if (mem.cop[n.id]) return 2;
+  if (n.tier != null && !isNaN(n.tier)) return n.tier;
+  return kindInfo(n.kind).cat === 'police' ? 2 : 0;
+}
+function catOf(n) {
+  const l = alertLevel(n), c = kindInfo(n.kind).cat;
+  return l >= 2 ? 'police' : l === 1 ? 'maybe' : c === 'police' ? 'maybe' : c;
+}
+const isMine = n => !!(mem.own[n.id] || n.mine);
+function titleOf(n) {
+  const b = brandName(n.brand);
+  if (b && n.kind === 'car-hotspot') return `${b} built-in Wi-Fi`;
+  if (b && n.kind === 'phone-hotspot') return `${b} hotspot`;
+  return kindInfo(n.kind).name;
+}
+function whyWords(n) {
+  const w = [], up = upMinNow(n);
+  if (n.vendor && FV_WORDS[n.vendor]) w.push(`${FV_WORDS[n.vendor]} maker ID`);
+  if (n.known & 0x06) w.push('Axon-style name'); else if (n.known & 0x19) w.push('fleet-style name');
+  if (n.flags & 2) w.push('hidden name');
+  if (n.akm & 1) w.push('company login');
+  if (n.upMin != null) w.push(up != null && up < 720 ? `switched on ${upWords(n)} ago` : `on for ${upWords(n)}`);
+  return w.join(' · ');
+}
 function trend(n) {
   const t = now(), old = n.hist.filter(p => t - p[0] >= 6000 && t - p[0] <= 14000);
   if (!old.length || t - n.last > 4000) return '';
@@ -266,17 +343,23 @@ function onInfo(f) {
   n.flags = parseInt(f[6], 16) || 0; n.known = parseInt(f[7], 16) || 0; n.akm = parseInt(f[8], 16) || 0;
   n.width = +f[9]; n.cc = f[11]; n.bint = +f[12]; n.upMin = +f[13]; n.upAt = now(); n.slen = +f[14]; n.oui = f[15];
   if (+f[16] > n.rmax) n.rmax = +f[16];
-  n.wps1 = (f[17] || '').trim(); n.wps2 = (f[18] || '').trim(); n.shape = f.slice(19).join(',').trim();
+  n.wps1 = (f[17] || '').trim(); n.wps2 = (f[18] || '').trim();
+  const p = st.board.proto, v3 = p >= 3 || (p == null && f.length >= 31 && /^[0-2]$/.test(f[19]) && /^\d+$/.test(f[20]) && /^[0-9a-f]{4}$/.test(f[21]));
+  if (v3) {
+    n.tier = +f[19]; n.vendor = +f[20]; n.flags2 = parseInt(f[21], 16) || 0; n.sta = +f[22]; n.util = +f[23]; n.txp = +f[24];
+    n.nss = +f[25]; n.clients = +f[26]; n.data = +f[27]; n.ciphers = parseInt(f[28], 16) || 0; n.brand = +f[29];
+    n.shape = f.slice(30).join(',').trim();
+  } else n.shape = f.slice(19).join(',').trim();
   if (!n.last) heard(n.id, +f[3]);
   if (isNew) n.first = now();
-  if (kindInfo(n.kind).cat === 'police') policeAlert(n);
+  if (alertLevel(n)) policeAlert(n);
 }
 function handleLine(line) {
   if (line.length < 2 || line[1] !== ',') return;  // readable greeting or help text
   const f = line.split(','), t = now();
   st.lastData = t;
   switch (line[0]) {
-    case 'H': st.board.fw = f[2]; st.board.boot = f[3]; break;
+    case 'H': st.board.fw = f[2]; st.board.boot = f[3]; st.board.proto = +f[5] || 2; break;
     case 'S': {
       const b = st.board;
       [b.inRange, b.a24, b.a5, b.fps, b.dropped, b.logPct, b.marks, b.ch, b.gps, b.timeSet, b.liveDropped] = f.slice(2).map(Number);
@@ -286,7 +369,7 @@ function handleLine(line) {
     }
     case 'L': for (const e of line.slice(2).split('|')) { const p = e.split(':'); if (p.length === 2) heard(p[0], +p[1]); } break;
     case 'I': onInfo(f); break;
-    case 'F': { const n = getNet(f[1]); if (!n.kind) { n.kind = f[4]; n.ch = +f[2]; } heard(n.id, +f[3]); policeAlert(n); break; }
+    case 'F': { const n = getNet(f[1]); if (!n.kind) { n.kind = f[4]; n.ch = +f[2]; } if (f[5] != null && f[5] !== '') n.tier = +f[5]; heard(n.id, +f[3]); policeAlert(n); break; }
     case 'M': {
       const no = f[1], code = +f[2], name = (code > 4 && MARK_NAMES[code]) || f[3] || MARK_NAMES[code] || 'mark';
       toast(`Saved mark ${no}: ${name}`);
@@ -311,55 +394,132 @@ function onNotify(ev) {
 }
 
 // ---------- alerts ----------
-function audioUnlock() {
+// Alert sounds are built here as full-volume WAV files and played through <audio> elements (media volume). 2.3-3.2 kHz is where
+// phone speakers are loudest. If an <audio> element is refused, the same sound plays through WebAudio at full level.
+const SR = 22050;
+function tonePcm(segs) {
+  let n = 0; for (const [, d] of segs) n += Math.round(d * SR);
+  const pcm = new Float32Array(n), ramp = SR * 0.004;
+  let p = 0, ph = 0;
+  for (const [hz, d, amp = 1] of segs) {
+    const m = Math.round(d * SR);
+    for (let i = 0; i < m; i++, p++) {
+      if (!hz) continue;
+      ph += hz / SR;
+      const x = Math.max(-1, Math.min(1, 2.5 * Math.sin(2 * Math.PI * ph)));  // clipped sine: nearly square (loud), a bit less harsh
+      pcm[p] = x * amp * Math.min(1, i / ramp, (m - 1 - i) / ramp);
+    }
+  }
+  return pcm;
+}
+function wavUrl(pcm) {
+  const v = new DataView(new ArrayBuffer(44 + pcm.length * 2)), w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true); v.setUint32(24, SR, true); v.setUint32(28, SR * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) v.setInt16(44 + i * 2, Math.round(pcm[i] * 32000), true);
+  return URL.createObjectURL(new Blob([v.buffer], {type: 'audio/wav'}));
+}
+const hilo = (a, b, d, n) => Array.from({length: n}, (_, i) => [i % 2 ? b : a, d]);
+const SOUNDS = {
+  police: [...hilo(3150, 2350, .11, 12), [0, .16], ...hilo(3150, 2350, .11, 12)],  // about 3 s two-tone: the loudest
+  maybe: [[2700, .14], [0, .09], [2700, .14], [0, .09], [2700, .14]],
+  lost: [[1400, .3], [0, .12], [950, .5]],
+  back: [[1800, .12], [0, .06], [2600, .22]],
+};
+const snd = {};
+function soundInit() {
+  for (const [k, segs] of Object.entries(SOUNDS)) {
+    const pcm = tonePcm(segs);
+    try { const a = new Audio(wavUrl(pcm)); a.preload = 'auto'; snd[k] = {a, pcm, ok: false}; } catch (e) { snd[k] = {a: null, pcm, ok: false}; }
+  }
+}
+function audioUnlock() {  // runs inside a tap, so the page may play sounds later without one
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {}
+  for (const s of Object.values(snd)) {
+    if (s.ok || !s.a) continue;
+    try {
+      s.a.muted = true;
+      const pr = s.a.play();
+      if (pr) pr.then(() => { s.a.pause(); s.a.currentTime = 0; s.a.muted = false; s.ok = true; }).catch(() => { s.a.muted = false; });
+    } catch (e) { s.a.muted = false; }
+  }
+}
+function playBuf(s) {
+  if (!ac) return;
   try {
-    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-    if (ac.state === 'suspended') ac.resume();
-    const o = ac.createOscillator(), g = ac.createGain();  // silent blip so iOS lets later sounds play
-    g.gain.value = 0.0001; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.02);
+    const b = ac.createBuffer(1, s.pcm.length, SR); b.getChannelData(0).set(s.pcm);
+    const src = ac.createBufferSource(); src.buffer = b; src.connect(ac.destination); src.start();
   } catch (e) {}
 }
-function beep(pattern) {
-  if (!st.sound || !ac) return;
-  let t = ac.currentTime + 0.02;
-  for (const [hz, d] of pattern || [[880, .16], [0, .08], [880, .16], [0, .08], [1320, .34]]) {
-    if (hz) {
-      const o = ac.createOscillator(), g = ac.createGain();
-      o.type = 'square'; o.frequency.value = hz;
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.02);
-    }
-    t += d;
-  }
+function play(name, force) {
+  const s = snd[name];
+  if (!s || (!st.sound && !force)) return;
+  if (!s.a) { playBuf(s); return; }
+  try { s.a.muted = false; s.a.currentTime = 0; const pr = s.a.play(); if (pr) pr.catch(() => playBuf(s)); } catch (e) { playBuf(s); }
 }
 function speak(text) {
   if (!st.voice || !('speechSynthesis' in window)) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch (e) {}
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; u.volume = 1; speechSynthesis.speak(u); } catch (e) {}
 }
 function speakAlways(text) {  // link problems are spoken even with Voice off, as long as Sound is on
   if (!st.sound || !('speechSynthesis' in window)) return;
   try { const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch (e) {}
 }
+function quietReason(n) {
+  if (mem.not[n.id]) return 'you said it is not a cop';
+  const g = here();
+  if (g && mem.lock.some(l => l.id === n.id && distM(g, {lat: l.la, lon: l.lo}) < LOCK_M)) return 'known fixed gear at this spot';
+  return '';
+}
+function lockSpot(id, g, why) { mem.lock.push({id, la: r3(g.lat), lo: r3(g.lon), why, t: now()}); saveMem(); }
+function learnSpot(n) {  // R7-style: gear on for 12 h+ that is heard at the same spot twice, 10+ min apart, is fixed: stay quiet there
+  const g = here(), up = upMinNow(n);
+  if (!g || n.upMin == null || (up != null && up < 720)) return;  // vehicle gear (switched on recently) is never stored
+  const t = now(), pt = {lat: g.lat, lon: g.lon};
+  const prev = mem.seen.find(x => x.id === n.id && distM(pt, {lat: x.la, lon: x.lo}) < LOCK_M);
+  if (prev && t - prev.t >= 600000) {
+    mem.seen = mem.seen.filter(x => x !== prev);
+    lockSpot(n.id, g, 'heard here twice');
+    addEvent(`Learned: ${titleOf(n)} is fixed gear at this spot. No alarm for it here from now on.`, 'good');
+  } else if (!prev) mem.seen.push({id: n.id, la: r3(g.lat), lo: r3(g.lon), t});
+  saveMem();
+}
 function policeAlert(n) {
-  const t = now(), prev = alerted.get(n.id);
-  alertId = n.id;
-  $('#aAsk').classList.toggle('done', answered.has(n.id));
-  $('#alert').hidden = false;
-  updateAlert();
-  if (prev && t - prev < 600000) return;  // same gear again within 10 min: banner only
-  alerted.set(n.id, t);
-  const k = kindInfo(n.kind);
-  addEvent(`${k.name}, ${nearWord(n.rssi)} (${n.rssi} dBm)`, 'police');
-  const a = $('#alert'); a.style.animation = 'none'; void a.offsetWidth; a.style.animation = '';
-  beep();
-  speak(`${k.name.replace(/\(.*\)/, '')}, ${nearWord(n.rssi)}`);
+  const lvl = alertLevel(n);
+  if (!lvl || isMine(n)) return;
+  const t = now(), prev = alerted.get(n.id), quiet = quietReason(n);
+  if (quiet) {
+    if (!prev || t - prev > 600000) { alerted.set(n.id, t); addEvent(`${titleOf(n)}: no alarm (${quiet})`, 'warn'); }
+    return;
+  }
+  const cur = alertId && alertId !== n.id && nets.get(alertId);
+  const keepCur = cur && alertLevel(cur) > lvl && t - cur.last < 30000;  // don't swap a red banner for an amber one
+  if (!keepCur && !(n.dismissed && t - n.dismissed < 600000 && lvl <= (n.alertLvl || 0))) {
+    alertId = n.id;
+    $('#aAsk').classList.toggle('done', answered.has(n.id));
+    $('#alert').hidden = false;
+    updateAlert();
+  }
+  if (prev && t - prev < 600000 && lvl <= (n.alertLvl || 0)) return;  // same gear again within 10 min: banner only
+  alerted.set(n.id, t); n.alertLvl = lvl; n.dismissed = 0;
+  const why = whyWords(n);
+  addEvent(`${lvl >= 2 ? '' : 'Possible: '}${titleOf(n)}, ${nearWord(n.rssi)} (${n.rssi} dBm)${why ? ' · ' + why : ''}`, lvl >= 2 ? 'police' : 'warn');
+  if (!keepCur) { const a = $('#alert'); a.style.animation = 'none'; void a.offsetWidth; a.style.animation = ''; }
+  play(lvl >= 2 ? 'police' : 'maybe');
+  speak(mem.cop[n.id] ? `Known police unit, ${nearWord(n.rssi)}` : lvl >= 2 ? `${titleOf(n).replace(/\(.*\)/, '')}, ${nearWord(n.rssi)}` : `Possible fleet gear, ${nearWord(n.rssi)}`);
+  learnSpot(n);
 }
 function updateAlert() {
   const n = alertId && nets.get(alertId);
   if (!n) { $('#alert').hidden = true; return; }
   const t = now();
   if (t - n.last > 90000) { $('#alert').hidden = true; alertId = null; return; }
-  $('#aTitle').textContent = kindInfo(n.kind).name;
+  const lvl = alertLevel(n);
+  $('#alert').classList.toggle('maybe', lvl < 2);
+  $('#aTag').textContent = mem.cop[n.id] ? 'KNOWN POLICE UNIT (you marked it)' : lvl >= 2 ? 'POLICE-STYLE GEAR' : 'POSSIBLE FLEET / WORK VEHICLE';
+  $('#aTitle').textContent = titleOf(n);
+  $('#aWhy').textContent = whyWords(n);
   const tr = trend(n);
   $('#aSub').textContent = t - n.last > 4000
     ? `Last heard ${ago(t - n.last)} · was ${nearWord(n.rssi)}`
@@ -408,7 +568,7 @@ async function openGatt() {
   sendGps(true);
   addEvent('Connected to the board', 'good');
   clearTimeout(linkLostT);
-  if (linkLostSaid) { linkLostSaid = false; beep([[660, .12], [0, .06], [990, .2]]); speakAlways('Board back'); }
+  if (linkLostSaid) { linkLostSaid = false; play('back'); speakAlways('Board back'); }
 }
 function onDisconnected() {
   st.rx = st.tx = null;
@@ -419,7 +579,7 @@ function onDisconnected() {
   linkLostT = setTimeout(() => {  // only speak up if it stays lost; quick blips reconnect on their own
     if (st.mode === 'live' || st.mode === 'off' || st.mode === 'demo') return;
     linkLostSaid = true;
-    beep([[440, .22], [0, .1], [330, .4]]);
+    play('lost');
     speakAlways('Board disconnected');
     toast('Lost the board. It keeps recording; reconnecting…');
   }, 6000);
@@ -440,6 +600,10 @@ function startGps() {
   st.gpsState = 'wait';
   st.gpsWatch = navigator.geolocation.watchPosition(p => {
     const c = p.coords;
+    if (st.gps && c.accuracy < 35 && !(c.speed != null && c.speed < 0.5)) {
+      const d = distM(st.gps, {lat: c.latitude, lon: c.longitude});
+      if (d > 3 && d < 500) st.odo += d;
+    }
     st.gps = {lat: c.latitude, lon: c.longitude, acc: c.accuracy, spd: c.speed, hdg: c.heading, alt: c.altitude, t: now()};
     st.gpsState = 'ok';
     sendGps(false);
@@ -502,7 +666,7 @@ function chipStage(list, lbl, next) {
   box.hidden = false;
   document.body.style.paddingBottom = 'calc(env(safe-area-inset-bottom) + 168px)';
   clearTimeout(showChips.t);
-  showChips.t = setTimeout(hideChips, 15000);
+  showChips.t = setTimeout(hideChips, 30000);
 }
 function barsSvg(r, color) {
   const b = r >= -60 ? 4 : r >= -70 ? 3 : r >= -80 ? 2 : r >= -90 ? 1 : 0;
@@ -523,16 +687,36 @@ function makeCard(n) {
   el.className = 'card'; el.dataset.id = n.id;
   el.innerHTML = '<div class="stripe"></div><div class="cm"><div class="r1"><span class="title"></span><span class="sig"></span></div>' +
     '<div class="r2"><span class="sub"></span><span class="near"></span></div><div class="chips"></div><div class="more" hidden></div></div>';
-  el.onclick = () => { open.has(n.id) ? open.delete(n.id) : open.add(n.id); updateCard(n, now()); };
+  el.onclick = ev => {
+    const b = ev.target.closest('[data-mem]');
+    if (b) { ev.stopPropagation(); memAction(n, b.dataset.mem); return; }
+    open.has(n.id) ? open.delete(n.id) : open.add(n.id); updateCard(n, now());
+  };
   return el;
 }
+function memAction(n, what) {
+  if (what === 'own') {
+    if (n.flags & 1 || n.known & 0x60) n.mine = true;  // its ID changes every power-up: hide it for this drive only
+    else mem.own[n.id] = now();
+    open.delete(n.id);
+    toast('Hidden. Tap "yours" under the summary to see it again.');
+  }
+  if (what === 'unown') { delete mem.own[n.id]; n.mine = false; }
+  if (what === 'forget') {
+    delete mem.not[n.id]; delete mem.cop[n.id];
+    mem.lock = mem.lock.filter(l => l.id !== n.id); mem.seen = mem.seen.filter(x => x.id !== n.id);
+    toast('Forgotten');
+  }
+  saveMem(); render();
+}
 function updateCard(n, t) {
-  const el = n.el, k = kindInfo(n.kind), c = CAT[k.cat], stale = t - n.last > 4000;
+  const el = n.el, cat = catOf(n), c = CAT[cat], stale = t - n.last > 4000;
   el.style.setProperty('--c', c.color);
   el.classList.toggle('stale', stale);
-  el.classList.toggle('police', k.cat === 'police');
+  el.classList.toggle('police', cat === 'police');
+  el.classList.toggle('maybe', cat === 'maybe');
   const q = s => el.querySelector(s);
-  q('.title').textContent = k.name;
+  q('.title').textContent = titleOf(n);
   setH(q('.sig'), 0, barsSvg(stale ? -100 : n.rssi, c.color) + `<b>${n.rssi}</b>`);
   q('.near').textContent = stale ? ago(t - n.last) : nearWord(n.rssi);
   const mk = maker(n), nameBit = n.kind === 'hidden' || (n.flags & 2) ? 'hidden name' : n.shape ? `name like ${n.shape}` : '';
@@ -543,6 +727,12 @@ function updateCard(n, t) {
   if (n.gen) chips.push([genWords(n.gen)]);
   if (n.kind) chips.push([secWords(n)]);
   if (up != null && up < 120) chips.push(['turned on ' + upWords(n) + ' ago', 'hot']);
+  if (n.clients) chips.push([`${n.clients >= 8 ? '8+' : n.clients} device${n.clients === 1 ? '' : 's'} talking`]);
+  else if (n.sta > 0) chips.push([`${n.sta} connected`]);
+  if (n.ride) chips.push(['riding with you', 'with']);
+  if (isMine(n)) chips.push(['yours', 'with']);
+  if (mem.cop[n.id]) chips.push(['you marked: police', 'hot']);
+  if (mem.not[n.id]) chips.push(['you said: not a cop']);
   setH(q('.chips'), 0, chips.map(([s, cl]) => `<span class="chip ${cl || ''}">${esc(s)}</span>`).join(''));
   const more = q('.more');
   more.hidden = !open.has(n.id);
@@ -555,6 +745,16 @@ function updateCard(n, t) {
     ['Band', n.ch ? `${band(n.ch)}, channel ${n.ch}${n.width != null ? ', ' + [20, 40, 80, 160][n.width] + ' MHz wide' : ''}` : ''],
     ['Wi-Fi type', genWords(n.gen)],
     ['Security', n.kind ? secWords(n) : ''],
+    ['Alert level', alertLevel(n) ? ['', 'Possible fleet / work vehicle', 'Likely fleet / police gear'][alertLevel(n)] + (whyWords(n) ? ': ' + whyWords(n) : '') : ''],
+    ['Fleet maker', n.vendor ? `${FV_WORDS[n.vendor] || 'code ' + n.vendor} (from its maker ID)` : ''],
+    ['Make', brandName(n.brand) ? brandName(n.brand) + ' (from the name)' : ''],
+    ['Devices', [n.clients ? `${n.clients >= 8 ? '8 or more' : n.clients} seen talking to it (${n.data}${n.data >= 65535 ? '+' : ''} data packets)` : '',
+                 n.sta >= 0 ? `it says ${n.sta} connected` : ''].filter(Boolean).join(' · ')],
+    ['Channel busy', n.flags2 & 0x10 && n.util != null ? Math.round(n.util / 255 * 100) + '% (it reports)' : ''],
+    ['Transmit power', n.txp > -128 ? `${n.txp} dBm (it reports)` : ''],
+    ['Antennas', n.nss ? `${n.nss} stream${n.nss > 1 ? 's' : ''}` : ''],
+    ['Encryption', bitWords(n.ciphers || 0, CI_WORDS)],
+    ['Features', bitWords(n.flags2 || 0, F2_WORDS)],
     ['Maker', mk || 'not shared'],
     ['Address', n.flags & 1 ? 'Private, changes over time (phones, mesh gear)' : n.kind ? 'Fixed (same every day)' : ''],
     ['Name', n.flags & 2 ? 'Hidden' : n.shape ? `<span class="mono">${esc(n.shape)}</span> (${n.slen} characters; A capital, a small letter, 9 digit)` : ''],
@@ -568,7 +768,10 @@ function updateCard(n, t) {
     `<svg class="spark" viewBox="0 0 300 46" preserveAspectRatio="none"><path d="M0 ${46 - 30 / 70 * 46}H300" stroke="#28303b" stroke-dasharray="4 4"/>` +
     `<path d="${path}" fill="none" stroke="${c.color}" stroke-width="2"/></svg>` +
     '<dl>' + rows.map(([a, b]) => `<dt>${a}</dt><dd>${a === 'Name' || a === 'ID' ? b : esc(b)}</dd>`).join('') + '</dl>' +
-    '<div class="hint">Signal graph: last 2 minutes; the dashed line is "very close". Gear that turned on minutes ago is often in a vehicle.</div>');
+    '<div class="hint">Signal graph: last 2 minutes; the dashed line is "very close". Gear that turned on minutes ago is often in a vehicle.</div>' +
+    '<div class="memrow">' + (isMine(n) ? '<button data-mem="unown">Not mine, show it</button>' : '<button data-mem="own">This is mine, hide it</button>') +
+    (mem.not[n.id] || mem.cop[n.id] || mem.lock.some(l => l.id === n.id) || mem.seen.some(x => x.id === n.id) ? '<button data-mem="forget">Forget what it learned about this one</button>' : '') +
+    '</div>');
 }
 
 function render() {
@@ -597,8 +800,31 @@ function render() {
   $('#cnt').textContent = m === 'off' && !all.length ? '–' : (b.inRange ?? active.length);
   const newMin = all.filter(n => t - n.first <= 60000).length;
   $('#split').innerHTML = `2.4 GHz <b>${b.a24 ?? 0}</b> · 5 GHz <b>${b.a5 ?? 0}</b> · <b>${newMin}</b> new in the last minute · <b>${all.length}</b> seen this session`;
-  const best = active.reduce((a, n) => !a || n.rssi > a.rssi ? n : a, null);
-  $('#closest').innerHTML = best ? `Closest: <b>${esc(kindInfo(best.kind).name)}</b>, ${nearWord(best.rssi)}` : 'Closest: nothing yet';
+  // riding with you: heard 80%+ of the time over 1.5 miles of driving (your car, your phone, a passenger). Alert-level gear is never hidden.
+  if (t - st.rideT >= 900) {
+    const dOdo = st.odo - st.odoTick; st.odoTick = st.odo; st.rideT = t;
+    for (const n of all) {
+      if (n.ride || alertLevel(n)) continue;
+      n.tk = (n.tk || 0) + 1;
+      if (t - n.last <= 4000) { n.hit = (n.hit || 0) + 1; n.rideM = (n.rideM || 0) + dOdo; }
+      if (n.rideM >= 2400 && n.hit >= 0.8 * n.tk) { n.ride = true; addEvent(`${titleOf(n)} stayed with you for 1.5 miles: marked as riding with you`); }
+    }
+  }
+  const best = active.filter(n => !n.ride && !isMine(n)).reduce((a, n) => !a || n.rssi > a.rssi ? n : a, null);
+  $('#closest').innerHTML = best ? `Closest: <b>${esc(titleOf(best))}</b>, ${nearWord(best.rssi)}` : 'Closest: nothing yet';
+  const makes = new Map(); let cars = 0, phones = 0;
+  for (const n of all) {
+    if (isMine(n) || n.ride) continue;
+    if (n.kind === 'car-hotspot') { cars++; const b = brandName(n.brand) || 'make not shown'; makes.set(b, (makes.get(b) || 0) + 1); }
+    else if (n.kind === 'phone-hotspot') phones++;
+  }
+  $('#cars').innerHTML = cars || phones ? `This session: <b>${cars}</b> car${cars === 1 ? '' : 's'} with built-in Wi-Fi` +
+    (cars ? ' (' + [...makes].sort((a, z) => z[1] - a[1]).slice(0, 5).map(([k, v]) => `${esc(k)} ${v}`).join(' · ') + ')' : '') +
+    ` · <b>${phones}</b> phone hotspot${phones === 1 ? '' : 's'}` : '';
+  const mineN = all.filter(n => isMine(n) || n.ride).length, nLock = new Set(mem.lock.map(l => l.id)).size;
+  setH($('#memLine'), 0, `Remembered on this phone: ${mem.lock.length} quiet spot${mem.lock.length === 1 ? '' : 's'} (${nLock} device${nLock === 1 ? '' : 's'})` +
+    ` · ${Object.keys(mem.cop).length} you marked police · ${Object.keys(mem.not).length} you said not a cop` +
+    (mineN ? ` · <span id="mine">${mineN} yours / riding with you (${st.showMine ? 'hide' : 'show'})</span>` : ''));
   $('#health').textContent = m === 'off' ? '' :
     `Board: listening on channel ${b.ch ?? '–'} · ${b.fps ?? 0} Wi-Fi packets/s · ${(b.dropped || 0) + (b.liveDropped || 0)} lost` +
     (b.gps != null ? ` · ${b.gps} GPS points saved` : '') + (b.boot ? ` · power-up #${b.boot}` : '');
@@ -608,14 +834,15 @@ function render() {
     `<path d="${sparkPath(countHist, t - span, span, 300, 46, 0, hi)}" fill="none" stroke="#4da3ff" stroke-width="2"/>` : '');
   // list
   const vis = all.filter(n => {
-    const cat = kindInfo(n.kind).cat;
-    return (t - n.last <= 60000 || (cat === 'police' && t - n.last <= 300000)) && FILTERS[st.filter](cat);
+    const cat = catOf(n);
+    if ((isMine(n) || n.ride) && !st.showMine) return false;
+    return (t - n.last <= 60000 || ((cat === 'police' || cat === 'maybe') && t - n.last <= 300000)) && FILTERS[st.filter](cat);
   });
   vis.sort((a, z) => {
     const aa = t - a.last <= 4000, zz = t - z.last <= 4000;
     if (aa !== zz) return aa ? -1 : 1;
-    const ap = kindInfo(a.kind).cat === 'police', zp = kindInfo(z.kind).cat === 'police';
-    if (ap !== zp) return ap ? -1 : 1;
+    const ap = alertLevel(a), zp = alertLevel(z);
+    if (ap !== zp) return zp - ap;
     return aa ? z.rssi - a.rssi : z.last - a.last;
   });
   vis.length = Math.min(vis.length, 80);
@@ -646,7 +873,11 @@ function demoNet(kind, extra) {
   return Object.assign({id: hex(6), kind, ch: pick([1, 6, 11, 36, 44, 149, 157, 161]), base: -94 + Math.random() * 34, life: 15 + Math.random() * 90,
     born: demoTick, gen: pick(['wifi4', 'wifi5', 'wifi6', 'wifi6']), w1, w2, shape,
     up: kind === 'car-hotspot' || kind === 'phone-hotspot' ? Math.floor(Math.random() * 90) : Math.floor(Math.random() * 60000),
-    flags: kind === 'random-id' || kind === 'phone-hotspot' ? 0x75 : kind === 'hidden' ? 0x76 : 0x7c, known: 0, akm: '82', sent: false}, extra || {});
+    flags: kind === 'random-id' || kind === 'phone-hotspot' ? 0x75 : kind === 'hidden' ? 0x76 : 0x7c, known: 0, akm: '82', sent: false,
+    tier: 0, vendor: 0, f2: kind === 'wifi' ? pick([0x0010, 0x0230, 0x0000, 0x0820]) : 0, sta: kind === 'wifi' && Math.random() < 0.3 ? Math.floor(Math.random() * 9) : -1,
+    util: Math.floor(Math.random() * 120), txp: -128, nss: pick([1, 2, 2, 4]), ci: 1,
+    clients: Math.random() < 0.35 ? 1 + Math.floor(Math.random() * 5) : 0, data: 0,
+    brand: kind === 'car-hotspot' ? 1 + Math.floor(Math.random() * 29) : kind === 'phone-hotspot' ? 100 + Math.floor(Math.random() * 6) : 0}, extra || {});
 }
 function demoRssi(d) {
   if (d.path) return Math.round(d.path(demoTick - d.born));
@@ -656,7 +887,7 @@ function startDemo() {
   audioUnlock();
   nets.clear(); open.clear(); alerted.clear(); countHist.length = 0; $('#list').innerHTML = '';
   demoTick = 0; demoMarks = 0; demoNets = Array.from({length: 18}, () => demoNet());
-  st.board = {fw: 'demo', boot: 'demo'};
+  st.board = {fw: 'demo', boot: 'demo', proto: 3};
   setMode('demo');
   addEvent('Demo started: everything shown is fake', 'warn');
   demoTimer = setInterval(demoStep, 1000);
@@ -671,8 +902,10 @@ function stopDemo(quiet) {
 function demoStep() {
   demoTick++;
   if (demoTick === 6) demoNets.push(demoNet('CRADLEPOINT', {ch: 44, w1: 'Cradlepoint', w2: 'IBR900', shape: 'AAA999-999', up: 41, flags: 0x7c, known: 8, akm: '82',
-    life: 70, path: s => s < 32 ? -93 + s : s < 42 ? -61 : -61 - (s - 42) * 1.3}));
-  if (demoTick === 75) demoNets.push(demoNet('AXON-BODYCAM', {ch: 149, shape: 'AA9-AAAA9999', up: 300, flags: 0x7c, known: 4, life: 40, path: s => -88 + s * 0.6}));
+    tier: 2, vendor: 1, clients: 3, life: 70, path: s => s < 32 ? -93 + s : s < 42 ? -61 : -61 - (s - 42) * 1.3}));
+  if (demoTick === 40) demoNets.push(demoNet('VEHICLE-LIKE', {ch: 6, shape: '', up: 23, flags: 0x76, akm: '81', tier: 1, f2: 0x0001, clients: 2,
+    life: 30, path: s => -90 + s * 0.5}));
+  if (demoTick === 75) demoNets.push(demoNet('AXON-BODYCAM', {ch: 149, shape: 'AA9-AAAA9999', up: 300, flags: 0x7c, known: 4, tier: 2, life: 40, path: s => -88 + s * 0.6}));
   demoNets = demoNets.filter(d => demoTick - d.born < d.life);
   while (demoNets.length < 14 + Math.round(6 * Math.sin(demoTick / 20))) demoNets.push(demoNet());
   const lines = [], live = demoNets.map(d => [d, demoRssi(d)]).filter(([, r]) => r > -97);
@@ -681,7 +914,9 @@ function demoStep() {
   lines.push('L,' + live.map(([d, r]) => `${d.id}:${r}`).join('|'));
   for (const [d, r] of live) if (!d.sent) {
     d.sent = true;
-    lines.push(`I,${d.id},${d.ch},${r},${d.kind},${d.gen},${d.flags.toString(16)},${d.known.toString(16).padStart(4, '0')},${d.akm},${d.ch > 14 ? 2 : 0},108,US,100,${d.up},${d.shape.length},${d.flags & 1 ? '000000' : hex(6)},${r},${d.w1},${d.w2},${d.shape}`);
+    d.data = d.clients ? 5 + Math.floor(Math.random() * 400) : 0;
+    lines.push(`I,${d.id},${d.ch},${r},${d.kind},${d.gen},${d.flags.toString(16)},${d.known.toString(16).padStart(4, '0')},${d.akm},${d.ch > 14 ? 2 : 0},108,US,100,${d.up},${d.shape.length},${d.flags & 1 ? '000000' : hex(6)},${r},${d.w1},${d.w2},` +
+      `${d.tier},${d.vendor},${d.f2.toString(16).padStart(4, '0')},${d.sta},${d.util},${d.txp},${d.nss},${d.clients},${d.data},${d.ci.toString(16).padStart(2, '0')},${d.brand},${d.shape}`);
   }
   lines.forEach(handleLine);
   render();
@@ -693,6 +928,7 @@ function demoCmd(cmd) {
 }
 
 // ---------- wiring ----------
+soundInit();
 $('#legend').innerHTML = Object.values(CAT).map(c => `<span><i style="background:${c.color}"></i>${c.label}</span>`).join('');
 function setFilter(f) {
   st.filter = FILTERS[f] ? f : 'all'; store.kbFilter = st.filter;
@@ -713,7 +949,7 @@ $('#conn').onclick = () => {
   else if (st.mode === 'demo') stopDemo();
   else if (st.mode === 'live' && confirm('Disconnect from the board?')) { st.userStop = true; st.device.gatt.disconnect(); }
 };
-$('#aClose').onclick = () => { $('#alert').hidden = true; alertId = null; };
+$('#aClose').onclick = () => { const n = nets.get(alertId); if (n) n.dismissed = now(); $('#alert').hidden = true; alertId = null; };
 document.querySelectorAll('[data-ans]').forEach(b => b.onclick = () => {
   audioUnlock();
   const id = alertId, code = +b.dataset.ans;
@@ -721,16 +957,25 @@ document.querySelectorAll('[data-ans]').forEach(b => b.onclick = () => {
   const word = code === 1 ? 'alert' : code === 5 ? 'not cop' : 'unseen';
   if (!sendCmd(`MARK ${code} ${word} ${id}`.slice(0, 29))) { toast('Not connected.'); return; }
   answered.add(id);
+  if (code === 1) { mem.cop[id] = now(); delete mem.not[id]; }
+  if (code === 5) { mem.not[id] = now(); delete mem.cop[id]; const g = here(); if (g) lockSpot(id, g, 'you said not a cop'); }
+  saveMem();
   $('#aAsk').classList.add('done');
   addEvent(`Alert answered: ${b.textContent}`, 'good');
 });
-$('#sndB').onclick = () => { st.sound = !st.sound; store.kbSound = st.sound ? '1' : '0'; audioUnlock(); if (st.sound) beep(); render(); };
+$('#sndB').onclick = () => { st.sound = !st.sound; store.kbSound = st.sound ? '1' : '0'; audioUnlock(); if (st.sound) play('maybe'); render(); };
+$('#testB').onclick = () => {
+  audioUnlock();
+  setTimeout(() => play('police', true), 120);
+  toast('Alarm test: turn the volume up with the side buttons now. Heard nothing? Flip the silent switch off.');
+};
+$('#memLine').onclick = e => { if (e.target.id === 'mine') { st.showMine = !st.showMine; render(); } };
 $('#voiceB').onclick = () => { st.voice = !st.voice; store.kbVoice = st.voice ? '1' : '0'; if (st.voice) speak('Voice alerts on'); render(); };
 if (!navigator.bluetooth) {
   $('#startMsg').innerHTML = "This browser can't use Bluetooth. Install <b>Bluefy</b> (free, App Store) and open this same page in it.";
   $('#connectBig').disabled = true;
 }
-window.kb = {feed: text => text.split('\n').forEach(l => l && handleLine(l.trim())), nets, st, render};  // for testing
+window.kb = {feed: text => text.split('\n').forEach(l => l && handleLine(l.trim())), nets, st, render, mem, snd};  // for testing
 setFilter(st.filter);
 addEvent('Page loaded');
 setInterval(render, 1000);
