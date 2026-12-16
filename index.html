@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<title>KBench Live</title>
+<style>
+:root{--bg:#0b0d10;--card:#151a21;--card2:#1d232c;--line:#28303b;--text:#eaf0f7;--muted:#8e9aaa;--good:#3ddc84;--warn:#ffb020;--bad:#ff4d4f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.35 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+body{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)}
+button{font:inherit;color:inherit;cursor:pointer}
+header{position:sticky;top:0;z-index:5;background:rgba(11,13,16,.95);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;border-bottom:1px solid var(--line);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--card2);font-size:14px;font-weight:600;white-space:nowrap;border:0}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
+.good .dot{background:var(--good)}.warn .dot{background:var(--warn)}.bad .dot{background:var(--bad)}
+.live .dot{animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.sp{flex:1}
+.icon{padding:6px 9px;font-size:15px}
+.icon.off{opacity:.4}
+main{max-width:680px;margin:0 auto;padding:10px}
+.panel{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px}
+#start h1{margin:0 0 6px;font-size:24px}
+#start p{margin:6px 0 12px;color:var(--muted)}
+.bigbtn{display:block;width:100%;padding:16px;border:0;border-radius:14px;background:#2f7cf6;font-size:19px;font-weight:700;margin-bottom:10px}
+.bigbtn:disabled{background:#2a3340;color:var(--muted)}
+.ghost{display:block;width:100%;padding:12px;border:1px solid var(--line);border-radius:14px;background:none;font-size:16px}
+.tiny{font-size:13px}
+#alert{border-radius:16px;padding:14px;margin-bottom:10px;background:#3a0d10;border:2px solid var(--bad);animation:flash 1s 6}
+@keyframes flash{50%{background:#6e1218}}
+.a-top{display:flex;align-items:center;justify-content:space-between}
+.a-tag{font-size:13px;font-weight:800;letter-spacing:.08em;color:#ff9a9b}
+#aClose{background:none;border:0;font-size:20px;padding:2px 6px;color:#ff9a9b}
+#aTitle{font-size:22px;font-weight:800;margin:4px 0 2px}
+#aSub{font-size:16px;color:#ffd0d0}
+.sumtop{display:flex;align-items:center;gap:12px}
+.big{font-size:52px;font-weight:800;line-height:1}
+.lbl{color:var(--muted);font-size:15px}
+#cntSpark{flex:1;height:48px;min-width:80px}
+.sumrow{margin-top:8px;font-size:15px}
+.sumrow b{font-weight:700}
+.health{margin-top:8px;font-size:12px;color:var(--muted)}
+nav{display:flex;gap:6px;overflow-x:auto;margin:4px 0 8px;scrollbar-width:none}
+nav button{flex:none;padding:8px 13px;border-radius:999px;border:1px solid var(--line);background:none;font-size:14px;font-weight:600}
+nav button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+#legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);margin:0 2px 8px}
+#legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:0}
+.card{display:flex;background:var(--card);border-radius:14px;margin-bottom:8px;overflow:hidden;transition:opacity .4s}
+.card.stale{opacity:.45}
+.card.police{box-shadow:0 0 0 2px var(--bad) inset}
+.stripe{width:6px;flex:none;background:var(--c)}
+.cm{flex:1;min-width:0;padding:10px 12px}
+.r1,.r2{display:flex;align-items:center;gap:8px}
+.title{flex:1;min-width:0;font-weight:700;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sig{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.sig b{font-size:15px;min-width:30px;text-align:right}
+.bars{width:22px;height:16px}
+.sub{flex:1;min-width:0;color:var(--muted);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.near{font-size:14px;font-weight:600;color:var(--c);white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.chip{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--card2);color:#c3ccd8}
+.chip.hot{background:#3b2a06;color:var(--warn)}
+.chip.new{background:#0f3321;color:var(--good)}
+.more{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.spark{width:100%;height:46px;display:block;margin-bottom:6px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:14px}
+dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.hint{font-size:12px;color:var(--muted);margin-top:8px}
+#empty{color:var(--muted);text-align:center;padding:24px 8px}
+details{background:var(--card);border-radius:14px;padding:10px 12px;margin-top:6px}
+summary{font-weight:700;cursor:pointer}
+#evlist{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
+#evlist li{padding:4px 0;border-top:1px solid var(--line)}
+#evlist time{color:var(--muted);margin-right:8px;font-variant-numeric:tabular-nums}
+#evlist .police{color:#ff8f90}#evlist .good{color:var(--good)}#evlist .warn{color:var(--warn)}
+footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(11,13,16,.96);border-top:1px solid var(--line);
+  padding:8px 8px calc(env(safe-area-inset-bottom) + 8px)}
+.marks{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-width:680px;margin:0 auto}
+.m{border:0;border-radius:12px;padding:10px 4px;font-size:14px;font-weight:700;min-height:62px;line-height:1.15}
+.m span{display:block;font-size:22px;margin-bottom:2px}
+.m.p{background:#5a1418}.m.a{background:#5a3a0e}.m.b{background:#173a5c}.m.x{background:#2a313b}
+.m.flash{filter:brightness(1.9)}
+#chips{max-width:680px;margin:0 auto 8px}
+#chipsLbl{font-size:13px;color:var(--muted);margin:0 2px 5px;display:block}
+#chipRow{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+#chipRow button{flex:none;padding:9px 13px;border-radius:999px;border:1px solid var(--line);background:var(--card2);font-weight:600;font-size:15px}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 62px);transform:translateX(-50%);z-index:9;background:#eaf0f7;color:#0b0d10;
+  font-weight:700;padding:10px 16px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.5);max-width:92vw;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s}
+#toast.show{opacity:1}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <button id="conn" class="pill"><span class="dot"></span><span id="connTxt">Not connected</span></button>
+  <span class="pill" id="gpsP"><span class="dot"></span><span id="gpsTxt">GPS off</span></span>
+  <span class="pill" id="markP">0 marks</span>
+  <span class="pill" id="logP">Storage –</span>
+  <span class="sp"></span>
+  <button class="pill icon" id="sndB">Sound</button>
+  <button class="pill icon" id="voiceB">Voice</button>
+</header>
+<main>
+  <section id="start" class="panel">
+    <h1>KBench Live</h1>
+    <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
+    <button id="connectBig" class="bigbtn">Connect to the board</button>
+    <button id="demoBtn" class="ghost">Try the demo (fake data)</button>
+    <p class="tiny">Keep this page on screen while driving; the iPhone pauses it in the background. The board keeps recording either way.</p>
+  </section>
+
+  <section id="alert" hidden>
+    <div class="a-top"><span class="a-tag">POLICE-STYLE GEAR</span><button id="aClose" aria-label="Dismiss">✕</button></div>
+    <div id="aTitle"></div>
+    <div id="aSub"></div>
+  </section>
+
+  <section id="sum" class="panel">
+    <div class="sumtop">
+      <div><div class="big" id="cnt">0</div><div class="lbl">Wi-Fi networks around you</div></div>
+      <svg id="cntSpark" viewBox="0 0 300 48" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="sumrow" id="split"></div>
+    <div class="sumrow" id="closest"></div>
+    <div class="health" id="health"></div>
+  </section>
+
+  <nav id="filters">
+    <button data-f="all">All</button>
+    <button data-f="police">Police-style</button>
+    <button data-f="moving">Cars &amp; phones</button>
+    <button data-f="fixed">Routers</button>
+  </nav>
+  <div id="legend"></div>
+  <div id="list"></div>
+  <div id="empty"></div>
+  <details id="events"><summary id="evSum">Events</summary><ol id="evlist"></ol></details>
+</main>
+
+<footer>
+  <div id="chips" hidden><span id="chipsLbl">What was it? (optional)</span><div id="chipRow"></div></div>
+  <div class="marks">
+    <button class="m p" data-m="1"><span>🚓</span>Police</button>
+    <button class="m a" data-m="2"><span>🚑</span>Amb / Fire</button>
+    <button class="m b" data-m="3"><span>🚌</span>Bus / Fleet</button>
+    <button class="m x" data-m="4"><span>❓</span>Missed one</button>
+  </div>
+</footer>
+<div id="toast"></div>
+
+<script>
+'use strict';
+// KBench Live: dashboard for the DriveLog2 board over Bluetooth (Nordic UART). Data stays between this phone and the board.
+const $ = s => document.querySelector(s);
+const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e', RX_UUID = '6e400002-b5a3-f393-e0a9-e50e24dcca9e', TX_UUID = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const KIND = {
+  'AXON-BODYCAM': {cat: 'police', name: 'Police body camera (Axon)'},
+  'AXON': {cat: 'police', name: 'Axon police gear'},
+  'CAR#-5G': {cat: 'police', name: 'Vehicle router (car-number name)'},
+  'CRADLEPOINT': {cat: 'police', name: 'Fleet router (Cradlepoint)'},
+  'SIERRA': {cat: 'police', name: 'Fleet router (Sierra Wireless)'},
+  'car-hotspot': {cat: 'car', name: "Car's built-in Wi-Fi"},
+  'phone-hotspot': {cat: 'phone', name: 'Phone hotspot'},
+  'transit': {cat: 'transit', name: 'Bus / transit Wi-Fi'},
+  'random-id': {cat: 'mesh', name: 'Phone or mesh device'},
+  'hidden': {cat: 'hidden', name: 'Hidden network'},
+  'wifi': {cat: 'router', name: 'Home / business router'},
+};
+const CAT = {
+  police: {color: '#ff4d4f', label: 'Police-style'}, car: {color: '#ffb020', label: 'Car'}, phone: {color: '#4da3ff', label: 'Phone hotspot'},
+  transit: {color: '#b07cff', label: 'Transit'}, mesh: {color: '#36c5b0', label: 'Phone / mesh'}, router: {color: '#8a95a3', label: 'Router'},
+  hidden: {color: '#5d6673', label: 'Hidden'},
+};
+const FILTERS = {
+  all: () => true, police: c => c === 'police',
+  moving: c => c === 'car' || c === 'phone' || c === 'transit' || c === 'mesh' || c === 'police',
+  fixed: c => c === 'router' || c === 'hidden',
+};
+const MARK_NAMES = ['mark', 'police', 'ambulance/fire', 'bus/fleet', 'missed one'];
+const CHIPS = {
+  0: ['Police', 'Ambulance', 'Fire', 'Bus/fleet', 'Nothing'],
+  1: ['Tahoe', 'Explorer', 'Charger', 'Durango', 'F-150', 'Motorcycle', 'Unmarked'],
+  2: ['Ambulance', 'Fire engine', 'Fire SUV'],
+  3: ['City bus', 'School bus', 'Tow truck', 'Utility truck', 'Delivery van'],
+  4: ['Marked car', 'Unmarked', 'Motorcycle', 'Tahoe', 'Explorer'],
+};
+
+const store = (() => { try { const t = window.localStorage; t.setItem('kbT', '1'); return t; } catch (e) { return {}; } })();  // some viewers block storage
+const st = {mode: 'off', device: null, rx: null, tx: null, wq: Promise.resolve(), buf: '', board: {}, lastData: 0,
+  gps: null, gpsState: 'off', gpsWatch: null, gpsSent: null, gpsSentT: 0,
+  filter: store.kbFilter || 'all', sound: store.kbSound !== '0', voice: store.kbVoice === '1', userStop: false};
+const nets = new Map(), open = new Set(), alerted = new Map(), countHist = [], events = [];
+let alertId = null, ac = null;
+const now = () => Date.now();
+
+// ---------- words ----------
+const nearWord = r => r >= -50 ? 'right next to you' : r >= -60 ? 'very close' : r >= -70 ? 'close' : r >= -80 ? 'nearby' : r >= -88 ? 'far' : 'very far';
+const kindInfo = k => KIND[k] || {cat: 'router', name: 'Identifying…'};
+const band = ch => ch > 14 ? '5 GHz' : '2.4 GHz';
+const genWords = g => ({wifi6: 'Wi-Fi 6', wifi5: 'Wi-Fi 5', wifi4: 'Wi-Fi 4', old: 'Older Wi-Fi'})[g] || '';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+function ago(ms) { const s = Math.round(ms / 1000); if (s < 5) return 'just now'; if (s < 60) return s + ' s ago'; const m = Math.round(s / 60); return m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; }
+function dur(ms) { const s = Math.round(ms / 1000); if (s < 60) return s + ' s'; const m = Math.floor(s / 60); return m < 60 ? m + ' min ' + (s % 60) + ' s' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; }
+function upMinNow(n) { return n.upMin == null || n.upMin >= 65535 ? null : n.upMin + Math.floor((now() - n.upAt) / 60000); }
+function upWords(n) {
+  if (n.upMin == null) return '';
+  const m = upMinNow(n);
+  if (m == null) return 'more than 45 days';
+  return m < 60 ? m + ' min' : m < 2880 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' days';
+}
+function secWords(n) {
+  const a = n.akm || 0;
+  if (a & 0x01) return 'Company login (802.1X)';
+  if ((a & 0x04) && (a & 0x02)) return 'WPA2/WPA3';
+  if (a & 0x04) return 'WPA3';
+  if (a & 0x08) return 'Enhanced open';
+  if (a & 0x02) return (a & 0x80) ? 'WPA2' : 'WPA';
+  if (a & 0x40) return 'WPA (old)';
+  return (n.flags & 0x20) ? 'Password (old type)' : 'Open, no password';
+}
+function maker(n) {
+  const w = [n.wps1, n.wps2].filter(Boolean).join(' ').trim();
+  if (w) return w;
+  if (n.flags & 1) return 'Private address (changes)';
+  if (n.oui && n.oui !== '000000') return 'Maker ID ' + n.oui.toUpperCase().match(/../g).join(':');
+  return '';
+}
+function trend(n) {
+  const t = now(), old = n.hist.filter(p => t - p[0] >= 6000 && t - p[0] <= 14000);
+  if (!old.length || t - n.last > 4000) return '';
+  const avg = old.reduce((s, p) => s + p[1], 0) / old.length;
+  return n.rssi - avg >= 4 ? '▲ getting closer' : avg - n.rssi >= 4 ? '▼ moving away' : 'steady';
+}
+
+// ---------- data from the board ----------
+function getNet(id) {
+  let n = nets.get(id);
+  if (!n) { n = {id, kind: null, ch: 0, rssi: -100, rmax: -128, first: now(), last: 0, hist: [], el: null, h: {}}; nets.set(id, n); }
+  return n;
+}
+function heard(id, r) {
+  const n = getNet(id), t = now();
+  n.rssi = r; n.last = t;
+  if (r > n.rmax) n.rmax = r;
+  n.hist.push([t, r]);
+  if (n.hist.length > 240) n.hist.shift();
+}
+function onInfo(f) {
+  const n = getNet(f[1]), isNew = n.kind == null;
+  n.ch = +f[2]; n.kind = f[4]; n.gen = f[5];
+  n.flags = parseInt(f[6], 16) || 0; n.known = parseInt(f[7], 16) || 0; n.akm = parseInt(f[8], 16) || 0;
+  n.width = +f[9]; n.cc = f[11]; n.bint = +f[12]; n.upMin = +f[13]; n.upAt = now(); n.slen = +f[14]; n.oui = f[15];
+  if (+f[16] > n.rmax) n.rmax = +f[16];
+  n.wps1 = (f[17] || '').trim(); n.wps2 = (f[18] || '').trim(); n.shape = f.slice(19).join(',').trim();
+  if (!n.last) heard(n.id, +f[3]);
+  if (isNew) n.first = now();
+  if (kindInfo(n.kind).cat === 'police') policeAlert(n);
+}
+function handleLine(line) {
+  if (line.length < 2 || line[1] !== ',') return;  // readable greeting or help text
+  const f = line.split(','), t = now();
+  st.lastData = t;
+  switch (line[0]) {
+    case 'H': st.board.fw = f[2]; st.board.boot = f[3]; break;
+    case 'S': {
+      const b = st.board;
+      [b.inRange, b.a24, b.a5, b.fps, b.dropped, b.logPct, b.marks, b.ch, b.gps, b.timeSet, b.liveDropped] = f.slice(2).map(Number);
+      countHist.push([t, b.inRange]);
+      while (countHist.length && t - countHist[0][0] > 300000) countHist.shift();
+      break;
+    }
+    case 'L': for (const e of line.slice(2).split('|')) { const p = e.split(':'); if (p.length === 2) heard(p[0], +p[1]); } break;
+    case 'I': onInfo(f); break;
+    case 'F': { const n = getNet(f[1]); if (!n.kind) { n.kind = f[4]; n.ch = +f[2]; } heard(n.id, +f[3]); policeAlert(n); break; }
+    case 'M': {
+      const no = f[1], code = +f[2], name = f[3] || MARK_NAMES[code] || 'mark';
+      toast(`Saved mark ${no}: ${name}`);
+      addEvent(`Mark ${no} saved: ${name}`, 'good');
+      showChips(code, no);
+      break;
+    }
+    case 'O': toast(`Mark ${f[1]}: ${f.slice(2).join(',')}`); addEvent(`Mark ${f[1]} noted: ${f.slice(2).join(',')}`, 'good'); break;
+  }
+}
+const dec = new TextDecoder();
+function onNotify(ev) {
+  const v = ev.target.value;
+  st.buf += dec.decode(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), {stream: true});
+  let i;
+  while ((i = st.buf.indexOf('\n')) >= 0) {
+    const line = st.buf.slice(0, i).replace(/\r$/, '');
+    st.buf = st.buf.slice(i + 1);
+    if (line) handleLine(line);
+  }
+  if (st.buf.length > 8000) st.buf = '';
+}
+
+// ---------- alerts ----------
+function audioUnlock() {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    const o = ac.createOscillator(), g = ac.createGain();  // silent blip so iOS lets later sounds play
+    g.gain.value = 0.0001; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.02);
+  } catch (e) {}
+}
+function beep() {
+  if (!st.sound || !ac) return;
+  let t = ac.currentTime + 0.02;
+  for (const [hz, d] of [[880, .16], [0, .08], [880, .16], [0, .08], [1320, .34]]) {
+    if (hz) {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'square'; o.frequency.value = hz;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.02);
+    }
+    t += d;
+  }
+}
+function speak(text) {
+  if (!st.voice || !('speechSynthesis' in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch (e) {}
+}
+function policeAlert(n) {
+  const t = now(), prev = alerted.get(n.id);
+  alertId = n.id;
+  $('#alert').hidden = false;
+  updateAlert();
+  if (prev && t - prev < 600000) return;  // same gear again within 10 min: banner only
+  alerted.set(n.id, t);
+  const k = kindInfo(n.kind);
+  addEvent(`${k.name}, ${nearWord(n.rssi)} (${n.rssi} dBm)`, 'police');
+  const a = $('#alert'); a.style.animation = 'none'; void a.offsetWidth; a.style.animation = '';
+  beep();
+  speak(`${k.name.replace(/\(.*\)/, '')}, ${nearWord(n.rssi)}`);
+}
+function updateAlert() {
+  const n = alertId && nets.get(alertId);
+  if (!n) { $('#alert').hidden = true; return; }
+  const t = now();
+  if (t - n.last > 90000) { $('#alert').hidden = true; alertId = null; return; }
+  $('#aTitle').textContent = kindInfo(n.kind).name;
+  const tr = trend(n);
+  $('#aSub').textContent = t - n.last > 4000
+    ? `Last heard ${ago(t - n.last)} · was ${nearWord(n.rssi)}`
+    : `${nearWord(n.rssi)} · ${n.rssi} dBm · ${band(n.ch)}${tr ? ' · ' + tr : ''}`;
+}
+
+// ---------- Bluetooth ----------
+function sendCmd(cmd) {
+  if (st.mode === 'demo') { demoCmd(cmd); return true; }
+  if (st.mode !== 'live' || !st.rx) return false;
+  const d = new TextEncoder().encode(cmd + '\n'), rx = st.rx;
+  st.wq = st.wq.then(() => rx.writeValueWithResponse ? rx.writeValueWithResponse(d) : rx.writeValue(d))
+    .catch(e => addEvent('Could not send to the board: ' + e.message, 'warn'));
+  return true;
+}
+async function connect() {
+  audioUnlock();
+  if (!navigator.bluetooth) { toast('This browser has no Bluetooth. Open this page in Bluefy.'); return; }
+  let dev;
+  try {
+    dev = await navigator.bluetooth.requestDevice({filters: [{namePrefix: 'KBench'}, {services: [NUS]}], optionalServices: [NUS]});
+  } catch (e) {
+    if (e.name !== 'NotFoundError') toast('Could not open the board list: ' + e.message);
+    return;
+  }
+  stopDemo(true);
+  st.device = dev; st.userStop = false;
+  dev.addEventListener('gattserverdisconnected', onDisconnected);
+  try { await openGatt(); } catch (e) { toast('Could not connect: ' + e.message); setMode('off'); return; }
+  startGps();
+  wake();
+}
+async function openGatt() {
+  setMode('connecting');
+  const server = await st.device.gatt.connect();
+  const svc = await server.getPrimaryService(NUS);
+  st.tx = await svc.getCharacteristic(TX_UUID);
+  st.rx = await svc.getCharacteristic(RX_UUID);
+  st.tx.removeEventListener('characteristicvaluechanged', onNotify);
+  st.tx.addEventListener('characteristicvaluechanged', onNotify);
+  await st.tx.startNotifications();
+  st.buf = ''; st.wq = Promise.resolve(); st.lastData = now();
+  setMode('live');
+  sendCmd('APP');
+  sendCmd('TIME ' + Date.now());
+  sendGps(true);
+  addEvent('Connected to the board', 'good');
+}
+function onDisconnected() {
+  st.rx = st.tx = null;
+  if (st.userStop) { setMode('off'); addEvent('Disconnected'); return; }
+  setMode('reconnecting');
+  addEvent('Lost the board, reconnecting…', 'warn');
+  let delay = 800;
+  const again = async () => {
+    if (st.mode !== 'reconnecting') return;
+    try { await openGatt(); } catch (e) { delay = Math.min(delay * 1.6, 8000); setTimeout(again, delay); }
+  };
+  setTimeout(again, delay);
+}
+async function wake() { try { if ('wakeLock' in navigator) st.wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.mode !== 'off') wake(); });
+
+// ---------- GPS (sent to the board, which logs it next to the Wi-Fi data) ----------
+function startGps() {
+  if (st.gpsWatch != null) return;
+  if (!navigator.geolocation) { st.gpsState = 'na'; return; }
+  st.gpsState = 'wait';
+  st.gpsWatch = navigator.geolocation.watchPosition(p => {
+    const c = p.coords;
+    st.gps = {lat: c.latitude, lon: c.longitude, acc: c.accuracy, spd: c.speed, hdg: c.heading, alt: c.altitude, t: now()};
+    st.gpsState = 'ok';
+    sendGps(false);
+  }, e => { st.gpsState = e.code === 1 ? 'denied' : 'wait'; }, {enableHighAccuracy: true, maximumAge: 1000, timeout: 30000});
+}
+function distM(a, b) {
+  const k = Math.PI / 180, x = (b.lon - a.lon) * k * Math.cos((a.lat + b.lat) * k / 2), y = (b.lat - a.lat) * k;
+  return Math.sqrt(x * x + y * y) * 6371000;
+}
+function sendGps(force) {
+  const g = st.gps, t = now();
+  if (!g || st.mode !== 'live' || t - g.t > 30000) return;
+  const moved = st.gpsSent ? distM(st.gpsSent, g) : Infinity;
+  if (!force && (t - st.gpsSentT < 1000 || (moved < 10 && t - st.gpsSentT < 10000))) return;
+  const num = (v, d) => v == null || isNaN(v) ? '-1' : v.toFixed(d);
+  sendCmd(`GPS ${g.lat.toFixed(7)} ${g.lon.toFixed(7)} ${(g.acc || 0).toFixed(1)} ${num(g.spd, 2)} ${num(g.hdg, 1)} ${g.alt == null ? 0 : g.alt.toFixed(0)}`);
+  st.gpsSent = g; st.gpsSentT = t;
+}
+
+// ---------- screen ----------
+function setMode(m) {
+  st.mode = m;
+  $('#start').hidden = m !== 'off';
+  render();
+}
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600);
+}
+function addEvent(text, cls) {
+  events.unshift({t: new Date(), text, cls: cls || ''});
+  if (events.length > 150) events.pop();
+  $('#evSum').textContent = `Events (${events.length})`;
+  $('#evlist').innerHTML = events.slice(0, 60).map(e =>
+    `<li class="${e.cls}"><time>${e.t.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', second: '2-digit'})}</time>${esc(e.text)}</li>`).join('');
+}
+function showChips(code, no) {
+  const row = $('#chipRow'), box = $('#chips');
+  row.innerHTML = '';
+  for (const label of [...(CHIPS[code] || CHIPS[0]), 'Other…']) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => {
+      let text = label;
+      if (label === 'Other…') { text = (prompt('What was it? (a few words)') || '').trim().slice(0, 24); if (!text) return; }
+      sendCmd('NOTE ' + text);
+      box.hidden = true;
+    };
+    row.appendChild(b);
+  }
+  $('#chipsLbl').textContent = `Mark ${no}: what was it? (optional)`;
+  box.hidden = false;
+  document.body.style.paddingBottom = 'calc(env(safe-area-inset-bottom) + 150px)';
+  clearTimeout(showChips.t);
+  showChips.t = setTimeout(() => { box.hidden = true; document.body.style.paddingBottom = ''; }, 15000);
+}
+function barsSvg(r, color) {
+  const b = r >= -60 ? 4 : r >= -70 ? 3 : r >= -80 ? 2 : r >= -90 ? 1 : 0;
+  let s = '<svg class="bars" viewBox="0 0 22 16">';
+  for (let i = 0; i < 4; i++) { const h = 4 + i * 4; s += `<rect x="${i * 6}" y="${16 - h}" width="4" height="${h}" rx="1" fill="${i < b ? color : '#2c3540'}"/>`; }
+  return s + '</svg>';
+}
+function sparkPath(pts, t0, span, w, h, lo, hi) {
+  return pts.map((p, i) => {
+    const x = Math.max(0, Math.min(w, (p[0] - t0) / span * w)), y = h - Math.max(0, Math.min(1, (p[1] - lo) / (hi - lo))) * h;
+    return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+  }).join('');
+}
+function setH(el, key, html) { if (el._h !== html) { el.innerHTML = html; el._h = html; } }
+
+function makeCard(n) {
+  const el = document.createElement('div');
+  el.className = 'card'; el.dataset.id = n.id;
+  el.innerHTML = '<div class="stripe"></div><div class="cm"><div class="r1"><span class="title"></span><span class="sig"></span></div>' +
+    '<div class="r2"><span class="sub"></span><span class="near"></span></div><div class="chips"></div><div class="more" hidden></div></div>';
+  el.onclick = () => { open.has(n.id) ? open.delete(n.id) : open.add(n.id); updateCard(n, now()); };
+  return el;
+}
+function updateCard(n, t) {
+  const el = n.el, k = kindInfo(n.kind), c = CAT[k.cat], stale = t - n.last > 4000;
+  el.style.setProperty('--c', c.color);
+  el.classList.toggle('stale', stale);
+  el.classList.toggle('police', k.cat === 'police');
+  const q = s => el.querySelector(s);
+  q('.title').textContent = k.name;
+  setH(q('.sig'), 0, barsSvg(stale ? -100 : n.rssi, c.color) + `<b>${n.rssi}</b>`);
+  q('.near').textContent = stale ? ago(t - n.last) : nearWord(n.rssi);
+  const mk = maker(n), nameBit = n.kind === 'hidden' || (n.flags & 2) ? 'hidden name' : n.shape ? `name like ${n.shape}` : '';
+  q('.sub').textContent = [mk, nameBit].filter(Boolean).join(' · ') || ' ';
+  const up = upMinNow(n), chips = [];
+  if (t - n.first < 60000) chips.push(['NEW', 'new']);
+  if (n.ch) chips.push([band(n.ch)]);
+  if (n.gen) chips.push([genWords(n.gen)]);
+  if (n.kind) chips.push([secWords(n)]);
+  if (up != null && up < 120) chips.push(['turned on ' + upWords(n) + ' ago', 'hot']);
+  setH(q('.chips'), 0, chips.map(([s, cl]) => `<span class="chip ${cl || ''}">${esc(s)}</span>`).join(''));
+  const more = q('.more');
+  more.hidden = !open.has(n.id);
+  if (more.hidden) return;
+  const pts = n.hist.filter(p => t - p[0] <= 120000);
+  const rows = [
+    ['Signal now', stale ? `not heard for ${dur(t - n.last)}` : `${n.rssi} dBm, ${nearWord(n.rssi)}${trend(n) ? ' (' + trend(n) + ')' : ''}`],
+    ['Strongest', n.rmax > -128 ? `${n.rmax} dBm, ${nearWord(n.rmax)}` : ''],
+    ['First heard', `${ago(t - n.first)} · in range for ${dur(n.last - n.first)}`],
+    ['Band', n.ch ? `${band(n.ch)}, channel ${n.ch}${n.width != null ? ', ' + [20, 40, 80, 160][n.width] + ' MHz wide' : ''}` : ''],
+    ['Wi-Fi type', genWords(n.gen)],
+    ['Security', n.kind ? secWords(n) : ''],
+    ['Maker', mk || 'not shared'],
+    ['Address', n.flags & 1 ? 'Private, changes over time (phones, mesh gear)' : n.kind ? 'Fixed (same every day)' : ''],
+    ['Name', n.flags & 2 ? 'Hidden' : n.shape ? `<span class="mono">${esc(n.shape)}</span> (${n.slen} characters; A capital, a small letter, 9 digit)` : ''],
+    ['On for', upWords(n)],
+    ['Country', n.cc && n.cc !== '--' ? n.cc : ''],
+    ['Beacon every', n.bint ? Math.round(n.bint * 1.024) + ' ms' : ''],
+    ['ID', `<span class="mono">${esc(n.id)}</span>`],
+  ].filter(r => r[1]);
+  const path = pts.length ? sparkPath(pts, t - 120000, 120000, 300, 46, -100, -30) : '';
+  setH(more, 0,
+    `<svg class="spark" viewBox="0 0 300 46" preserveAspectRatio="none"><path d="M0 ${46 - 30 / 70 * 46}H300" stroke="#28303b" stroke-dasharray="4 4"/>` +
+    `<path d="${path}" fill="none" stroke="${c.color}" stroke-width="2"/></svg>` +
+    '<dl>' + rows.map(([a, b]) => `<dt>${a}</dt><dd>${a === 'Name' || a === 'ID' ? b : esc(b)}</dd>`).join('') + '</dl>' +
+    '<div class="hint">Signal graph: last 2 minutes; the dashed line is "very close". Gear that turned on minutes ago is often in a vehicle.</div>');
+}
+
+function render() {
+  const t = now(), b = st.board, m = st.mode;
+  // header
+  const conn = $('#conn');
+  const stalled = m === 'live' && t - st.lastData > 6000;
+  conn.className = 'pill ' + (m === 'live' ? (stalled ? 'warn' : 'good live') : m === 'demo' ? 'warn live' : m === 'off' ? '' : 'warn');
+  $('#connTxt').textContent = {off: 'Not connected', connecting: 'Connecting…', reconnecting: 'Reconnecting…', demo: 'Demo (tap to stop)'}[m]
+    || (stalled ? 'No data…' : 'Live');
+  const gp = $('#gpsP'), g = st.gps, gs = st.gpsState;
+  const fresh = g && t - g.t < 15000;
+  gp.className = 'pill ' + (gs === 'ok' && fresh ? 'good' : gs === 'denied' ? 'bad' : gs === 'off' ? '' : 'warn');
+  $('#gpsTxt').textContent = gs === 'off' ? 'GPS off' : gs === 'na' ? 'No GPS' : gs === 'denied' ? 'GPS blocked' : !fresh ? 'GPS waiting' :
+    `GPS ±${Math.round(g.acc)} m` + (g.spd != null && !isNaN(g.spd) ? ` · ${Math.round(g.spd * 2.237)} mph` : '');
+  $('#markP').textContent = `${b.marks || 0} mark${b.marks === 1 ? '' : 's'}`;
+  $('#logP').textContent = b.logPct != null ? `Storage ${b.logPct}%` : 'Storage –';
+  $('#logP').className = 'pill ' + (b.logPct >= 90 ? 'bad' : '');
+  $('#sndB').textContent = st.sound ? '🔔 Sound on' : '🔕 Sound off';
+  $('#voiceB').textContent = st.voice ? 'Voice on' : 'Voice off';
+  $('#sndB').classList.toggle('off', !st.sound);
+  $('#voiceB').classList.toggle('off', !st.voice);
+  // summary
+  const all = [...nets.values()].filter(n => n.last);
+  const active = all.filter(n => t - n.last <= 4000);
+  $('#cnt').textContent = m === 'off' && !all.length ? '–' : (b.inRange ?? active.length);
+  const newMin = all.filter(n => t - n.first <= 60000).length;
+  $('#split').innerHTML = `2.4 GHz <b>${b.a24 ?? 0}</b> · 5 GHz <b>${b.a5 ?? 0}</b> · <b>${newMin}</b> new in the last minute · <b>${all.length}</b> seen this session`;
+  const best = active.reduce((a, n) => !a || n.rssi > a.rssi ? n : a, null);
+  $('#closest').innerHTML = best ? `Closest: <b>${esc(kindInfo(best.kind).name)}</b>, ${nearWord(best.rssi)}` : 'Closest: nothing yet';
+  $('#health').textContent = m === 'off' ? '' :
+    `Board: listening on channel ${b.ch ?? '–'} · ${b.fps ?? 0} Wi-Fi packets/s · ${(b.dropped || 0) + (b.liveDropped || 0)} lost` +
+    (b.gps != null ? ` · ${b.gps} GPS points saved` : '') + (b.boot ? ` · power-up #${b.boot}` : '');
+  const hi = Math.max(10, ...countHist.map(p => p[1]));
+  const span = countHist.length ? Math.max(30000, t - countHist[0][0]) : 30000;  // last 5 min, or since connecting
+  setH($('#cntSpark'), 0, countHist.length > 1 ?
+    `<path d="${sparkPath(countHist, t - span, span, 300, 46, 0, hi)}" fill="none" stroke="#4da3ff" stroke-width="2"/>` : '');
+  // list
+  const vis = all.filter(n => {
+    const cat = kindInfo(n.kind).cat;
+    return (t - n.last <= 60000 || (cat === 'police' && t - n.last <= 300000)) && FILTERS[st.filter](cat);
+  });
+  vis.sort((a, z) => {
+    const aa = t - a.last <= 4000, zz = t - z.last <= 4000;
+    if (aa !== zz) return aa ? -1 : 1;
+    const ap = kindInfo(a.kind).cat === 'police', zp = kindInfo(z.kind).cat === 'police';
+    if (ap !== zp) return ap ? -1 : 1;
+    return aa ? z.rssi - a.rssi : z.last - a.last;
+  });
+  vis.length = Math.min(vis.length, 80);
+  const list = $('#list'), want = new Set(vis.map(n => n.id));
+  for (const el of [...list.children]) if (!want.has(el.dataset.id)) el.remove();
+  vis.forEach((n, i) => {
+    if (!n.el) n.el = makeCard(n);
+    updateCard(n, t);
+    if (list.children[i] !== n.el) list.insertBefore(n.el, list.children[i] || null);
+  });
+  const empty = $('#empty');
+  empty.hidden = vis.length > 0 || m === 'off';
+  empty.textContent = st.filter === 'police' ? 'No police-style gear right now. That is normal most of the time.' : 'Nothing heard yet…';
+  updateAlert();
+  sendGps(false);
+}
+
+// ---------- demo (fake data, same code path as the board) ----------
+let demoTimer = null, demoTick = 0, demoMarks = 0, demoNets = [];
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const hex = n => Array.from({length: n}, () => Math.floor(Math.random() * 16).toString(16)).join('');
+function demoNet(kind, extra) {
+  kind = kind || pick(['wifi', 'wifi', 'wifi', 'wifi', 'wifi', 'random-id', 'random-id', 'hidden', 'phone-hotspot', 'car-hotspot', 'transit']);
+  const routers = [['NETGEAR', 'R7000'], ['TP-Link', 'Archer'], ['ARRIS', 'TG3482G'], ['ASUS', 'RT-AX58U'], ['', ''], ['', ''], ['', '']];
+  const [w1, w2] = kind === 'wifi' ? pick(routers) : ['', ''];
+  const shape = {wifi: pick(['AaaaaaAAA-9999', 'AAAAAA-9A', 'Aaaaa Aaaa', 'aaaaaaa99']), 'random-id': pick(['', 'Aaaaaaaa']), hidden: '',
+    'phone-hotspot': pick(["Aaaa's aAaaaa", 'Aaaaaa Aaaaa 99']), 'car-hotspot': pick(['AaaaAAA_9999', 'AAAA_Aaaa_99A']), transit: 'AAAA Aaaa-Aa'}[kind] || '';
+  return Object.assign({id: hex(6), kind, ch: pick([1, 6, 11, 36, 44, 149, 157, 161]), base: -94 + Math.random() * 34, life: 15 + Math.random() * 90,
+    born: demoTick, gen: pick(['wifi4', 'wifi5', 'wifi6', 'wifi6']), w1, w2, shape,
+    up: kind === 'car-hotspot' || kind === 'phone-hotspot' ? Math.floor(Math.random() * 90) : Math.floor(Math.random() * 60000),
+    flags: kind === 'random-id' || kind === 'phone-hotspot' ? 0x75 : kind === 'hidden' ? 0x76 : 0x7c, known: 0, akm: '82', sent: false}, extra || {});
+}
+function demoRssi(d) {
+  if (d.path) return Math.round(d.path(demoTick - d.born));
+  return Math.round(Math.min(-35, d.base + 4 * Math.sin((demoTick - d.born) / 3) + (Math.random() * 4 - 2)));
+}
+function startDemo() {
+  audioUnlock();
+  nets.clear(); open.clear(); alerted.clear(); countHist.length = 0; $('#list').innerHTML = '';
+  demoTick = 0; demoMarks = 0; demoNets = Array.from({length: 18}, () => demoNet());
+  st.board = {fw: 'demo', boot: 'demo'};
+  setMode('demo');
+  addEvent('Demo started: everything shown is fake', 'warn');
+  demoTimer = setInterval(demoStep, 1000);
+  demoStep();
+}
+function stopDemo(quiet) {
+  if (!demoTimer) return;
+  clearInterval(demoTimer); demoTimer = null;
+  nets.clear(); $('#list').innerHTML = ''; st.board = {}; countHist.length = 0; alertId = null;
+  if (!quiet) { setMode('off'); addEvent('Demo stopped'); }
+}
+function demoStep() {
+  demoTick++;
+  if (demoTick === 6) demoNets.push(demoNet('CRADLEPOINT', {ch: 44, w1: 'Cradlepoint', w2: 'IBR900', shape: 'AAA999-999', up: 41, flags: 0x7c, known: 8, akm: '82',
+    life: 70, path: s => s < 32 ? -93 + s : s < 42 ? -61 : -61 - (s - 42) * 1.3}));
+  if (demoTick === 75) demoNets.push(demoNet('AXON-BODYCAM', {ch: 149, shape: 'AA9-AAAA9999', up: 300, flags: 0x7c, known: 4, life: 40, path: s => -88 + s * 0.6}));
+  demoNets = demoNets.filter(d => demoTick - d.born < d.life);
+  while (demoNets.length < 14 + Math.round(6 * Math.sin(demoTick / 20))) demoNets.push(demoNet());
+  const lines = [], live = demoNets.map(d => [d, demoRssi(d)]).filter(([, r]) => r > -97);
+  const a5 = live.filter(([d]) => d.ch > 14).length;
+  lines.push(`S,${demoTick * 1000},${live.length},${live.length - a5},${a5},${120 + Math.floor(Math.random() * 60)},0,1,${demoMarks},${pick([1, 6, 11, 36, 44, 149])},0,1,0`);
+  lines.push('L,' + live.map(([d, r]) => `${d.id}:${r}`).join('|'));
+  for (const [d, r] of live) if (!d.sent) {
+    d.sent = true;
+    lines.push(`I,${d.id},${d.ch},${r},${d.kind},${d.gen},${d.flags.toString(16)},${d.known.toString(16).padStart(4, '0')},${d.akm},${d.ch > 14 ? 2 : 0},108,US,100,${d.up},${d.shape.length},${d.flags & 1 ? '000000' : hex(6)},${r},${d.w1},${d.w2},${d.shape}`);
+  }
+  lines.forEach(handleLine);
+  render();
+}
+function demoCmd(cmd) {
+  const m = cmd.match(/^MARK (\d)/), n = cmd.match(/^NOTE (.*)/);
+  if (m) setTimeout(() => { demoMarks++; handleLine(`M,${demoMarks},${m[1]},${MARK_NAMES[+m[1]]}`); }, 150);
+  if (n) setTimeout(() => handleLine(`O,${demoMarks},${n[1]}`), 150);
+}
+
+// ---------- wiring ----------
+$('#legend').innerHTML = Object.values(CAT).map(c => `<span><i style="background:${c.color}"></i>${c.label}</span>`).join('');
+function setFilter(f) {
+  st.filter = FILTERS[f] ? f : 'all'; store.kbFilter = st.filter;
+  document.querySelectorAll('#filters button').forEach(b => b.classList.toggle('on', b.dataset.f === st.filter));
+  render();
+}
+document.querySelectorAll('#filters button').forEach(b => b.onclick = () => setFilter(b.dataset.f));
+document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+  audioUnlock();
+  const code = +b.dataset.m;
+  if (!sendCmd(`MARK ${code} dash`)) { toast("Not connected. Press the board's BOOT button instead."); return; }
+  b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 350);
+});
+$('#connectBig').onclick = connect;
+$('#demoBtn').onclick = startDemo;
+$('#conn').onclick = () => {
+  if (st.mode === 'off') connect();
+  else if (st.mode === 'demo') stopDemo();
+  else if (st.mode === 'live' && confirm('Disconnect from the board?')) { st.userStop = true; st.device.gatt.disconnect(); }
+};
+$('#aClose').onclick = () => { $('#alert').hidden = true; alertId = null; };
+$('#sndB').onclick = () => { st.sound = !st.sound; store.kbSound = st.sound ? '1' : '0'; audioUnlock(); if (st.sound) beep(); render(); };
+$('#voiceB').onclick = () => { st.voice = !st.voice; store.kbVoice = st.voice ? '1' : '0'; if (st.voice) speak('Voice alerts on'); render(); };
+if (!navigator.bluetooth) {
+  $('#startMsg').innerHTML = "This browser can't use Bluetooth. Install <b>Bluefy</b> (free, App Store) and open this same page in it.";
+  $('#connectBig').disabled = true;
+}
+window.kb = {feed: text => text.split('\n').forEach(l => l && handleLine(l.trim())), nets, st, render};  // for testing
+setFilter(st.filter);
+addEvent('Page loaded');
+setInterval(render, 1000);
+if (/[?&]demo\b/.test(location.search)) startDemo();
+</script>
+</body>
+</html>
