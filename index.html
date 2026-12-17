@@ -673,8 +673,8 @@ function updateAlert() {
 // ---------- Bluetooth ----------
 function knownIds() { return Object.keys(mem.cop).filter(id => /^[0-9a-f]{6}$/.test(id)).slice(-64); }
 function syncKnown() {  // the board keeps the list itself, so it can catch these units from faint/damaged signals
-  const ids = knownIds();
-  for (let i = 0; i === 0 || i < ids.length; i += 16) sendCmd(`KNOWN ${i ? 'ADD' : 'SET'} ${ids.slice(i, i + 16).join(' ')}`.trim());
+  const ids = knownIds().map(id => { const n = nets.get(id); return n && n.ch ? `${id}:${n.ch}` : id; });  // channel if heard this session (the board also learns it)
+  for (let i = 0; i === 0 || i < ids.length; i += 12) sendCmd(`KNOWN ${i ? 'ADD' : 'SET'} ${ids.slice(i, i + 12).join(' ')}`.trim());
 }
 function unitWords(n) {  // "Explorer, confirmed 2 days ago"
   const t0 = mem.cop[n.id];
