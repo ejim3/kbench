@@ -258,13 +258,14 @@ st.ranges = []; st.spotD = {}; st.spotWarn = {}; st.iehIds = {}; st.spotName = s
 // Fleet-style gear switched on less than 12 h ago (vehicle gear) is never stored by location; ordinary devices are never stored.
 const jget = (k, d) => { try { return JSON.parse(store[k] || '') || d; } catch (e) { return d; } };
 const mem = {lock: jget('kbLock', []), seen: jget('kbSeen', []).filter(x => now() - x.t < 3 * 86400000), not: jget('kbNot', {}), cop: jget('kbCop', {}), own: jget('kbOwn', {}),
-  fp: jget('kbFp', {}), ns: jget('kbNs', {}),
+  fp: jget('kbFp', {}), ns: jget('kbNs', {}), cand: jget('kbCand', {}),
   spots: jget('kbSpots', [])};  // cop spots: places where you answered "Yes, cop". Place and count only, no unit, no time of day.  // model fingerprint -> {yes, no, t}: your answers to alerts. Type-level (a model of gear), not a unit.
 function saveMem() {
   try {
     store.kbLock = JSON.stringify(mem.lock.slice(-300)); store.kbSeen = JSON.stringify(mem.seen.slice(-200));
     store.kbNot = JSON.stringify(mem.not); store.kbCop = JSON.stringify(mem.cop); store.kbOwn = JSON.stringify(mem.own);
     store.kbFp = JSON.stringify(mem.fp); store.kbSpots = JSON.stringify(mem.spots.slice(-200)); store.kbNs = JSON.stringify(mem.ns);
+    store.kbCand = JSON.stringify(mem.cand);
   } catch (e) {}
 }
 const LOCK_M = 400, r3 = x => Math.round(x * 1000) / 1000;
@@ -322,7 +323,7 @@ function alertLevel(n) {  // 2 likely police gear, 1 possible, 0 none (board v3 
   if (mem.cop[n.id] && fleetish(n)) return 2;
   let base = n.tier != null && !isNaN(n.tier) ? n.tier : kindInfo(n.kind).cat === 'police' ? 2 : 0;
   if (base >= 2 && n.flags != null && !vehicleLike(n)) base = 1;  // fleet maker but its name shows: only "possible"
-  return Math.max(base, fpLevel(n));
+  return Math.max(base, fpLevel(n), candLevel(n));
 }
 function catOf(n) {
   const l = alertLevel(n), c = kindInfo(n.kind).cat;
@@ -338,6 +339,7 @@ function titleOf(n) {
 function whyWords(n) {
   const w = [], up = upMinNow(n), fp = fpInfo(n);
   if (fp) w.push(`same fingerprint as ${fp.yes === 1 ? 'a cop' : fp.yes + ' cops'} you marked`);
+  if (candLevel(n)) w.push(`same model was near cops you marked in ${mem.cand[n.ieh].pl.length} places`);
   if (n.vendor && FV_WORDS[n.vendor]) w.push(`${FV_WORDS[n.vendor]} maker ID`);
   if (n.known & 0x06) w.push('Axon-style name'); else if (n.known & 0x19) w.push('fleet-style name');
   if (n.flags & 2) w.push('hidden name');
@@ -594,7 +596,7 @@ function policeAlert(n) {
   }
   if (prev && t - prev < 600000 && lvl <= (n.alertLvl || 0)) return;  // same gear again within 10 min: banner only
   alerted.set(n.id, t); n.alertLvl = lvl; n.dismissed = 0;
-  if (fpLevel(n) > (n.tier || 0) && n.ch) sendCmd(`FOCUS ${n.ch}`);  // learned match: tell the board to stay on its channel
+  if (Math.max(fpLevel(n), candLevel(n)) > (n.tier || 0) && n.ch) sendCmd(`FOCUS ${n.ch}`);  // learned match: tell the board to stay on its channel
   const why = whyWords(n);
   addEvent(`${lvl >= 2 ? '' : 'Possible: '}${titleOf(n)}, ${nearWord(n.rssi)} (${n.rssi} dBm)${why ? ' · ' + why : ''}`, lvl >= 2 ? 'police' : 'warn');
   if (!keepCur) { const a = $('#alert'); a.style.animation = 'none'; void a.offsetWidth; a.style.animation = ''; }
@@ -1089,6 +1091,7 @@ document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
   audioUnlock();
   const code = +b.dataset.m;
   if (!sendCmd(`MARK ${code} dash`)) { toast("Not connected. Press the board's BOOT button instead."); return; }
+  if (code === 1) learnFromMark();
   b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 350);
 });
 $('#connectBig').onclick = connect;
@@ -1133,6 +1136,37 @@ function learnCop(n) {
   addEvent(np >= 2 ? `Learned: ${nm} is police (cop answers in ${np} places). It can now alert red on its own.`
     : `Noted: ${nm} was police here. One more cop answer somewhere else and it can alert on its own.`, 'good');
 }
+// Learning from cops the board did not flag: when you say "police", gear heard around that moment that was switched on less
+// than a day ago is noted by model (type-level, never a unit). A model counts only once it turns up near cops in 2+ places at
+// least 500 m apart; then it alerts amber ("possible"). Phones, your own devices, models common on ordinary routers and
+// long-running gear are never noted. Stored: the model hash and the cop's place (like cop spots), nothing else.
+function candOk(n) {
+  const up = upMinNow(n);
+  return !!n.ieh && up != null && up < 1440 && n.kind !== 'phone-hotspot' && !isMine(n) && !commonIeh(n.ieh) && !mem.not[n.id];
+}
+function noteCands(g) {
+  const t = now();
+  let k = 0;
+  for (const n of nets.values()) {
+    if (t - n.last > 30000 || !candOk(n)) continue;
+    const c = mem.cand[n.ieh] || (mem.cand[n.ieh] = {pl: [], t: 0});
+    c.t = t; c.oui = n.oui || c.oui || '';
+    if (!c.pl.some(q => distM(g, {lat: q[0], lon: q[1]}) < 500)) { c.pl.push([r3(g.lat), r3(g.lon)]); c.pl = c.pl.slice(-5); k++; }
+  }
+  const e = Object.entries(mem.cand);
+  if (e.length > 400) mem.cand = Object.fromEntries(e.sort((a, b) => b[1].t - a[1].t).slice(0, 400));
+  return k;
+}
+function candLevel(n) { const c = n.ieh && mem.cand[n.ieh]; return c && c.pl.length >= 2 && candOk(n) ? 1 : 0; }
+function learnFromMark() {  // the Police button: a cop the board may not have flagged
+  const g = here();
+  if (!g) { addEvent('Police saved on the board. No GPS on the phone, so it could not learn the spot or the gear.', 'warn'); return; }
+  addSpot(g);
+  const k = noteCands(g);
+  saveMem();
+  setTimeout(() => { noteCands(g); saveMem(); }, 20000);  // gear heard just after you pressed counts too
+  addEvent(`Saved this cop spot, and noted ${k} recently switched-on gear heard around it. Gear of a model that shows up near cops in 2+ places will start alerting.`, 'good');
+}
 function seenNot(n) {  // "Can't see it": counts a little against its model. A named box on for days, or the same named box twice at
   // one spot, goes quiet at that spot (fixed gear). Hidden / Axon gear is never silenced this way: it may be a cop you couldn't see.
   if (n.ieh && mem.fp[n.ieh]) { mem.fp[n.ieh].no += 0.5; mem.fp[n.ieh].t = now(); }
@@ -1160,7 +1194,10 @@ document.querySelectorAll('[data-ans]').forEach(b => b.onclick = () => {
     else addEvent('Saved your answer for the PC. Nothing heard looked like police gear, so the phone learned nothing from it.', 'warn');
     const sp = (pick && pick.pk) || (net && net.pk) || here();
     if (sp) { addSpot(sp); addEvent('Saved this spot: you get a heads-up when you drive toward it again', 'good'); }
+    const g1 = here();
+    if (g1) noteCands(g1);
   }
+  if (code !== 1 && h && mem.cand[h] && candLevel(net)) { delete mem.cand[h]; addEvent('Forgot that learned model: it alerted without a cop', 'warn'); }
   if (code === 5) {
     mem.not[id] = now(); delete mem.cop[id];
     if (h && mem.fp[h]) { mem.fp[h].no++; mem.fp[h].t = now(); }
