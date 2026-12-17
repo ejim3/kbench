@@ -121,6 +121,7 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(11,13,16
   <button class="pill icon" id="sndB">Sound</button>
   <button class="pill icon" id="voiceB">Voice</button>
   <button class="pill icon" id="testB">🔊 Test</button>
+  <button class="pill icon" id="antB" title="Which antenna the board listens with">Antenna ?</button>
 </header>
 <main>
   <section id="start" class="panel">
@@ -246,17 +247,19 @@ const nets = new Map(), open = new Set(), alerted = new Map(), countHist = [], e
 let alertId = null, ac = null, answered = new Set(), linkLostT = null, linkLostSaid = false;
 const now = () => Date.now();
 st.odo = 0; st.odoTick = 0; st.rideT = 0; st.showMine = false;
+st.ranges = []; st.spotD = {}; st.spotWarn = {};  // this session only
 
 // Memory kept on this phone only (never sent anywhere): fixed spots (R7-style lockouts), units you labeled, and your own devices.
 // Fleet-style gear switched on less than 12 h ago (vehicle gear) is never stored by location; ordinary devices are never stored.
 const jget = (k, d) => { try { return JSON.parse(store[k] || '') || d; } catch (e) { return d; } };
 const mem = {lock: jget('kbLock', []), seen: jget('kbSeen', []).filter(x => now() - x.t < 3 * 86400000), not: jget('kbNot', {}), cop: jget('kbCop', {}), own: jget('kbOwn', {}),
-  fp: jget('kbFp', {})};  // model fingerprint -> {yes, no, t}: your answers to alerts. Type-level (a model of gear), not a unit.
+  fp: jget('kbFp', {}),
+  spots: jget('kbSpots', [])};  // cop spots: places where you answered "Yes, cop". Place and count only, no unit, no time of day.  // model fingerprint -> {yes, no, t}: your answers to alerts. Type-level (a model of gear), not a unit.
 function saveMem() {
   try {
     store.kbLock = JSON.stringify(mem.lock.slice(-300)); store.kbSeen = JSON.stringify(mem.seen.slice(-200));
     store.kbNot = JSON.stringify(mem.not); store.kbCop = JSON.stringify(mem.cop); store.kbOwn = JSON.stringify(mem.own);
-    store.kbFp = JSON.stringify(mem.fp);
+    store.kbFp = JSON.stringify(mem.fp); store.kbSpots = JSON.stringify(mem.spots.slice(-200));
   } catch (e) {}
 }
 const LOCK_M = 400, r3 = x => Math.round(x * 1000) / 1000;
@@ -336,6 +339,22 @@ function trend(n) {
   const avg = old.reduce((s, p) => s + p[1], 0) / old.length;
   return n.rssi - avg >= 4 ? '▲ getting closer' : avg - n.rssi >= 4 ? '▼ moving away' : 'steady';
 }
+// Where the gear is, from its signal trend and your GPS speed. Shown live, never stored.
+function whereNow(n) {
+  const t = now(), g = here(), v = mySpd(), tr = trend(n);
+  if (!g || v == null || t - n.last > 4000) return tr;
+  if (v >= 3) {  // you are driving (7+ mph)
+    if (n.pk && n.pkR - n.rssi >= 6 && t - n.pk.t > 3000) {
+      const ft = Math.round(distM(n.pk, g) * 3.281 / 10) * 10;
+      return ft < 100 ? 'passing it now' : `passed: strongest ${ft} ft back`;
+    }
+    return tr.startsWith('▲') ? '▲ ahead, getting closer' : tr === 'steady' ? 'steady: far ahead, or moving with you' : tr;
+  }
+  if (v < 1) {  // you are stopped, so a big change means the other vehicle is moving
+    return tr.startsWith('▲') ? '▲ it is moving toward you' : tr.startsWith('▼') ? '▼ it is moving away' : tr === 'steady' ? 'steady: parked, or still far away' : tr;
+  }
+  return tr;
+}
 
 // ---------- data from the board ----------
 function getNet(id) {
@@ -349,7 +368,14 @@ function heard(id, r) {
   if (r > n.rmax) n.rmax = r;
   n.hist.push([t, r]);
   if (n.hist.length > 240) n.hist.shift();
+  const g = here();  // where you were when it was first heard and when it was strongest (kept only while this page is open)
+  if (g) {
+    const p = {lat: g.lat, lon: g.lon, t, spd: mySpd()};
+    if (n.p0 === undefined) n.p0 = t - n.first < 5000 ? p : null;
+    if (n.pkR == null || r > n.pkR) { n.pkR = r; n.pk = p; }
+  }
 }
+function mySpd() { const g = here(); return g && g.spd != null && !isNaN(g.spd) && g.spd >= 0 ? g.spd : null; }
 function onInfo(f) {
   const n = getNet(f[1]), isNew = n.kind == null;
   n.ch = +f[2]; n.kind = f[4]; n.gen = f[5];
@@ -375,7 +401,14 @@ function handleLine(line) {
   const f = line.split(','), t = now();
   st.lastData = t;
   switch (line[0]) {
-    case 'H': st.board.fw = f[2]; st.board.boot = f[3]; st.board.proto = +f[5] || 2; break;
+    case 'H': st.board.fw = f[2]; st.board.boot = f[3]; st.board.proto = +f[5] || 2; st.board.ant = f[6] || ''; antShow(); break;
+    case 'A':
+      if (f[1] === 'ANT') {
+        const was = st.board.ant;
+        st.board.ant = f[2]; antShow();
+        if (was && was !== f[2]) addEvent(`Board switched to the ${f[2] === 'EXT' ? 'plug-in' : 'built-in'} antenna`, 'good');
+      }
+      break;
     case 'S': {
       const b = st.board;
       [b.inRange, b.a24, b.a5, b.fps, b.dropped, b.logPct, b.marks, b.ch, b.gps, b.timeSet, b.liveDropped] = f.slice(2).map(Number);
@@ -537,7 +570,7 @@ function updateAlert() {
   $('#aTag').textContent = mem.cop[n.id] ? 'KNOWN POLICE UNIT (you marked it)' : lvl >= 2 ? 'POLICE-STYLE GEAR' : 'POSSIBLE FLEET / WORK VEHICLE';
   $('#aTitle').textContent = titleOf(n);
   $('#aWhy').textContent = whyWords(n);
-  const tr = trend(n);
+  const tr = whereNow(n);
   $('#aSub').textContent = t - n.last > 4000
     ? `Last heard ${ago(t - n.last)} · was ${nearWord(n.rssi)}`
     : `${nearWord(n.rssi)} · ${n.rssi} dBm · ${band(n.ch)}${tr ? ' · ' + tr : ''}`;
@@ -609,6 +642,32 @@ function onDisconnected() {
 }
 async function wake() { try { if ('wakeLock' in navigator) st.wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.mode !== 'off') wake(); });
+
+// ---------- range readings and cop spots ----------
+function rangeWords() {
+  const r = [...st.ranges].sort((a, z) => a - z);
+  return r.length ? ` · range this session: best ${r[r.length - 1]} ft, median ${r[Math.floor(r.length / 2)]} ft (${r.length} reading${r.length === 1 ? '' : 's'})` : '';
+}
+const SPOT_M = 200, SPOT_WARN_M = 400;
+function addSpot(p) {
+  const s = mem.spots.find(x => distM(p, {lat: x.la, lon: x.lo}) < SPOT_M);
+  if (s) { s.n++; s.t = now(); } else mem.spots.push({la: r3(p.lat), lo: r3(p.lon), n: 1, t: now()});
+  saveMem();
+}
+function checkSpots(t) {  // heads-up when you drive toward a place where you marked police before (once per 10 min per spot)
+  const g = here(), v = mySpd();
+  if (!g || v == null || v < 3) return;
+  for (const s of mem.spots) {
+    const k = s.la + ',' + s.lo, d = distM(g, {lat: s.la, lon: s.lo}), prev = st.spotD[k];
+    st.spotD[k] = d;
+    if (d < SPOT_WARN_M && prev != null && prev > d + 1 && t - (st.spotWarn[k] || 0) > 600000) {
+      st.spotWarn[k] = t;
+      addEvent(`Heads-up: you marked police near here ${s.n === 1 ? 'once' : s.n + ' times'} (about ${Math.round(d * 3.281 / 10) * 10} ft away)`, 'warn');
+      play('maybe');
+      speak('Police seen near here before');
+    }
+  }
+}
 
 // ---------- GPS (sent to the board, which logs it next to the Wi-Fi data) ----------
 function startGps() {
@@ -829,6 +888,17 @@ function render() {
       if (n.rideM >= 2400 && n.hit >= 0.8 * n.tk) { n.ride = true; addEvent(`${titleOf(n)} stayed with you for 1.5 miles: marked as riding with you`); }
     }
   }
+  // Range: for alert gear you drove toward, how far before its strongest point you first heard it
+  for (const n of all) {
+    if (n.rangeDone || !n.p0 || !n.pk || t - n.last < 20000 || !alertLevel(n)) continue;
+    n.rangeDone = true;
+    const d = distM(n.p0, n.pk);
+    if (d < 30 || n.pk.spd == null || n.pk.spd < 2) continue;  // you didn't drive toward it: no range reading
+    const ft = Math.round(d * 3.281 / 10) * 10;
+    st.ranges.push(ft);
+    addEvent(`Range: heard ${titleOf(n)} ${ft} ft before its strongest point (${band(n.ch)})`, 'good');
+  }
+  checkSpots(t);
   const best = active.filter(n => !n.ride && !isMine(n)).reduce((a, n) => !a || n.rssi > a.rssi ? n : a, null);
   $('#closest').innerHTML = best ? `Closest: <b>${esc(titleOf(best))}</b>, ${nearWord(best.rssi)}` : 'Closest: nothing yet';
   const makes = new Map(); let cars = 0, phones = 0;
@@ -844,10 +914,11 @@ function render() {
   setH($('#memLine'), 0, `Remembered on this phone: ${mem.lock.length} quiet spot${mem.lock.length === 1 ? '' : 's'} (${nLock} device${nLock === 1 ? '' : 's'})` +
     ` · ${Object.keys(mem.cop).length} you marked police · ${Object.keys(mem.not).length} you said not a cop` +
     ` · ${Object.values(mem.fp).filter(f => f.yes > f.no).length} police fingerprints learned` +
+    ` · <span id="spots">${mem.spots.length} cop spot${mem.spots.length === 1 ? '' : 's'}</span>` +
     (mineN ? ` · <span id="mine">${mineN} yours / riding with you (${st.showMine ? 'hide' : 'show'})</span>` : ''));
   $('#health').textContent = m === 'off' ? '' :
     `Board: listening on channel ${b.ch ?? '–'} · ${b.fps ?? 0} Wi-Fi packets/s · ${(b.dropped || 0) + (b.liveDropped || 0)} lost` +
-    (b.gps != null ? ` · ${b.gps} GPS points saved` : '') + (b.boot ? ` · power-up #${b.boot}` : '');
+    (b.gps != null ? ` · ${b.gps} GPS points saved` : '') + (b.boot ? ` · power-up #${b.boot}` : '') + rangeWords();
   const hi = Math.max(10, ...countHist.map(p => p[1]));
   const span = countHist.length ? Math.max(30000, t - countHist[0][0]) : 30000;  // last 5 min, or since connecting
   setH($('#cntSpark'), 0, countHist.length > 1 ?
@@ -985,19 +1056,39 @@ document.querySelectorAll('[data-ans]').forEach(b => b.onclick = () => {
     fp.t = now();
     if (code === 1 && fp.yes > fp.no) addEvent('Learned its fingerprint as police: same-model gear will alert from now on, even faint and unnamed', 'good');
   }
-  if (code === 1) { mem.cop[id] = now(); delete mem.not[id]; }
+  if (code === 1) {
+    mem.cop[id] = now(); delete mem.not[id];
+    const sp = (net && net.pk) || here();
+    if (sp) { addSpot(sp); addEvent('Saved this spot: you get a heads-up when you drive toward it again', 'good'); }
+  }
   if (code === 5) { mem.not[id] = now(); delete mem.cop[id]; const g = here(); if (g) lockSpot(id, g, 'you said not a cop'); }
   saveMem();
   $('#aAsk').classList.add('done');
   addEvent(`Alert answered: ${b.textContent}`, 'good');
 });
 $('#sndB').onclick = () => { st.sound = !st.sound; store.kbSound = st.sound ? '1' : '0'; audioUnlock(); if (st.sound) play('maybe'); render(); };
+function antShow() {
+  const a = st.board && st.board.ant;
+  $('#antB').textContent = a === 'EXT' ? 'Antenna: plug-in' : a === 'INT' ? 'Antenna: built-in' : 'Antenna ?';
+  $('#antB').hidden = !a;  // only boards with the antenna switch report it
+}
+antShow();
+$('#antB').onclick = () => {  // A/B test: switch the board between its chip antenna and the IPEX socket (saved on the board)
+  const a = st.board && st.board.ant;
+  if (!a) { toast('Connect to the board first (needs board firmware from Dec 16 or later)'); return; }
+  const next = a === 'EXT' ? 'INT' : 'EXT';
+  if (next === 'EXT' && !confirm('Switch to the plug-in antenna? Only do this with an antenna plugged into the board, or it will hear almost nothing.')) return;
+  sendCmd('ANT ' + next);
+};
 $('#testB').onclick = () => {
   audioUnlock();
   setTimeout(() => play('police', true), 120);
   toast('Alarm test: turn the volume up with the side buttons now. Heard nothing? Flip the silent switch off.');
 };
-$('#memLine').onclick = e => { if (e.target.id === 'mine') { st.showMine = !st.showMine; render(); } };
+$('#memLine').onclick = e => {
+  if (e.target.id === 'mine') { st.showMine = !st.showMine; render(); }
+  if (e.target.id === 'spots' && mem.spots.length && confirm(`Forget all ${mem.spots.length} cop spots on this phone?`)) { mem.spots = []; saveMem(); render(); }
+};
 $('#voiceB').onclick = () => { st.voice = !st.voice; store.kbVoice = st.voice ? '1' : '0'; if (st.voice) speak('Voice alerts on'); render(); };
 if (!navigator.bluetooth) {
   $('#startMsg').innerHTML = "This browser can't use Bluetooth. Install <b>Bluefy</b> (free, App Store) and open this same page in it.";
