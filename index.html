@@ -208,11 +208,20 @@ const KIND = {
   'random-id': {cat: 'mesh', name: 'Phone or mesh device'},
   'hidden': {cat: 'hidden', name: 'Hidden network'},
   'wifi': {cat: 'router', name: 'Home / business router'},
+  // board v5: Bluetooth (passive scan, type-level: the board sends a per-power-on code, never the address)
+  'bt:AXON-BODYCAM': {cat: 'police', name: 'Police body camera (Axon, Bluetooth)'},
+  'bt:BODYWORN-CAM': {cat: 'police', name: 'Police body camera (BodyWorn, Bluetooth)'},
+  'bt:AXON-DEVICE': {cat: 'police', name: 'Axon police device (Bluetooth)'},
+  'bt:AXON-ID': {cat: 'police', name: 'Axon police gear (Bluetooth)'},
+  'bt:AXON-VENDOR': {cat: 'maybe', name: 'Possible Axon / TASER gear (Bluetooth)'},
+  'bt:MOTOROLA': {cat: 'radio', name: 'Motorola radio gear (Bluetooth)'},
+  'DRONE': {cat: 'drone', name: 'Drone (Remote ID)'},
 };
 const CAT = {
   police: {color: '#ff4d4f', label: 'Police-style'}, maybe: {color: '#ff8a3d', label: 'Possible fleet'}, car: {color: '#ffb020', label: 'Car'}, phone: {color: '#4da3ff', label: 'Phone hotspot'},
   transit: {color: '#b07cff', label: 'Transit'}, mesh: {color: '#36c5b0', label: 'Phone / mesh'}, router: {color: '#8a95a3', label: 'Router'},
   hidden: {color: '#5d6673', label: 'Hidden'},
+  drone: {color: '#00c2ff', label: 'Drone'}, radio: {color: '#9aa4ff', label: 'Radio gear'},
 };
 const FILTERS = {
   all: () => true, police: c => c === 'police' || c === 'maybe',
@@ -272,6 +281,8 @@ const LOCK_M = 400, r3 = x => Math.round(x * 1000) / 1000;
 function here() { const g = st.gps; return g && now() - g.t < 20000 && g.acc < 100 ? g : null; }
 
 // ---------- words ----------
+// Bluetooth gear sends ~10 dB weaker than a router, so the same reading means closer
+const nearOf = n => nearWord(n.bt ? n.rssi + 10 : n.rssi);
 const nearWord = r => r >= -50 ? 'right next to you' : r >= -60 ? 'very close' : r >= -70 ? 'close' : r >= -80 ? 'nearby' : r >= -88 ? 'far' : 'very far';
 const kindInfo = k => KIND[k] || {cat: 'router', name: 'Identifying…'};
 const band = ch => ch > 14 ? '5 GHz' : '2.4 GHz';
@@ -330,13 +341,26 @@ function catOf(n) {
   return l >= 2 ? 'police' : l === 1 ? 'maybe' : c === 'police' ? 'maybe' : c;
 }
 const isMine = n => !!(mem.own[n.id] || n.mine);
+const DRONE_MAKERS = {'1581': 'DJI'};  // CTA-2063 manufacturer codes (first 4 characters of a drone serial)
 function titleOf(n) {
+  if (n.drone) return `Drone${DRONE_MAKERS[n.dmk] ? ' (' + DRONE_MAKERS[n.dmk] + ')' : ''}, Remote ID`;
   const b = brandName(n.brand);
   if (b && n.kind === 'car-hotspot') return `${b} built-in Wi-Fi`;
   if (b && n.kind === 'phone-hotspot') return `${b} hotspot`;
   return kindInfo(n.kind).name;
 }
+function droneWords(n) {
+  const w = [];
+  if (n.hgt != null && n.hgt > -1000) w.push(`${Math.round(n.hgt * 3.281)} ft up`);
+  if (n.dist != null && n.dist >= 0) w.push(`${n.dist < 300 ? Math.round(n.dist * 3.281) + ' ft' : (n.dist / 1609).toFixed(2) + ' mi'} away`);
+  else w.push('distance needs GPS on');
+  if (n.dmk && !DRONE_MAKERS[n.dmk]) w.push(`maker code ${n.dmk}`);
+  return w;
+}
 function whyWords(n) {
+  if (n.drone) return ['broadcasts FAA Remote ID', ...droneWords(n)].join(' · ');
+  if (n.bt) return (n.tier >= 2 ? 'Bluetooth ID only Axon police gear uses' : 'Axon / TASER Bluetooth ID: could be a TASER, camera or Axon gear')
+    + ' · Bluetooth is heard only up close (about 30-100 ft)';
   const w = [], up = upMinNow(n), fp = fpInfo(n);
   if (fp) w.push(`same fingerprint as ${fp.yes === 1 ? 'a cop' : fp.yes + ' cops'} you marked`);
   if (candLevel(n)) w.push(`same model was near cops you marked in ${mem.cand[n.ieh].pl.length} places`);
@@ -452,13 +476,27 @@ function handleLine(line) {
       break;
     case 'S': {
       const b = st.board;
-      [b.inRange, b.a24, b.a5, b.fps, b.dropped, b.logPct, b.marks, b.ch, b.gps, b.timeSet, b.liveDropped] = f.slice(2).map(Number);
+      [b.inRange, b.a24, b.a5, b.fps, b.dropped, b.logPct, b.marks, b.ch, b.gps, b.timeSet, b.liveDropped, b.bleDuty, b.bleAdv, b.btA, b.drA] = f.slice(2).map(Number);
       countHist.push([t, b.inRange]);
       while (countHist.length && t - countHist[0][0] > 300000) countHist.shift();
       break;
     }
     case 'L': for (const e of line.slice(2).split('|')) { const p = e.split(':'); if (p.length === 2) heard(p[0], +p[1]); } break;
     case 'I': onInfo(f); break;
+    case 'B': {  // B,id,kind,rssi,rssi_max,heard,tier,addr_type: police-type Bluetooth gear (board v5)
+      const n = getNet('b' + f[1]);
+      n.bt = true; n.kind = 'bt:' + f[2]; n.tier = +f[6] || 0;
+      heard(n.id, +f[3]);
+      if (n.tier) policeAlert(n);
+      break;
+    }
+    case 'D': {  // D,id,src,rssi,maker,ua_type,height_m,dist_m,heard: a drone's FAA Remote ID (board v5)
+      const n = getNet('d' + f[1]);
+      n.drone = true; n.kind = 'DRONE'; n.tier = 1; n.dmk = f[4] || ''; n.hgt = +f[6]; n.dist = +f[7];
+      heard(n.id, +f[3]);
+      policeAlert(n);
+      break;
+    }
     case 'F': { const n = getNet(f[1]); if (!n.kind) { n.kind = f[4]; n.ch = +f[2]; } if (f[5] != null && f[5] !== '') n.tier = +f[5]; heard(n.id, +f[3]); policeAlert(n); break; }
     case 'M': {
       const no = f[1], code = +f[2], name = (code > 4 && MARK_NAMES[code]) || f[3] || MARK_NAMES[code] || 'mark';
@@ -598,10 +636,10 @@ function policeAlert(n) {
   alerted.set(n.id, t); n.alertLvl = lvl; n.dismissed = 0;
   if (Math.max(fpLevel(n), candLevel(n)) > (n.tier || 0) && n.ch) sendCmd(`FOCUS ${n.ch}`);  // learned match: tell the board to stay on its channel
   const why = whyWords(n);
-  addEvent(`${lvl >= 2 ? '' : 'Possible: '}${titleOf(n)}, ${nearWord(n.rssi)} (${n.rssi} dBm)${why ? ' · ' + why : ''}`, lvl >= 2 ? 'police' : 'warn');
+  addEvent(`${lvl >= 2 || n.drone ? '' : 'Possible: '}${titleOf(n)}, ${nearOf(n)} (${n.rssi} dBm)${why ? ' · ' + why : ''}`, lvl >= 2 ? 'police' : 'warn');
   if (!keepCur) { const a = $('#alert'); a.style.animation = 'none'; void a.offsetWidth; a.style.animation = ''; }
   play(lvl >= 2 ? 'police' : 'maybe');
-  speak(mem.cop[n.id] ? `Known police unit, ${nearWord(n.rssi)}` : lvl >= 2 ? `${titleOf(n).replace(/\(.*\)/, '')}, ${nearWord(n.rssi)}` : `Possible fleet gear, ${nearWord(n.rssi)}`);
+  speak(n.drone ? `Drone nearby${n.hgt > -1000 ? ', ' + Math.round(n.hgt * 3.281) + ' feet up' : ''}` : n.bt ? (lvl >= 2 ? 'Police body camera, close' : 'Possible Axon gear, close') : mem.cop[n.id] ? `Known police unit, ${nearWord(n.rssi)}` : lvl >= 2 ? `${titleOf(n).replace(/\(.*\)/, '')}, ${nearWord(n.rssi)}` : `Possible fleet gear, ${nearWord(n.rssi)}`);
   learnSpot(n);
 }
 function updateAlert() {
@@ -611,13 +649,13 @@ function updateAlert() {
   if (t - n.last > 90000) { $('#alert').hidden = true; alertId = null; return; }
   const lvl = alertLevel(n);
   $('#alert').classList.toggle('maybe', lvl < 2);
-  $('#aTag').textContent = mem.cop[n.id] ? 'KNOWN POLICE UNIT (you marked it)' : lvl >= 2 ? 'POLICE-STYLE GEAR' : 'POSSIBLE FLEET / WORK VEHICLE';
+  $('#aTag').textContent = n.drone ? 'DRONE NEARBY' : n.bt ? (lvl >= 2 ? 'POLICE BODY CAMERA / AXON GEAR' : 'POSSIBLE AXON / TASER GEAR') : mem.cop[n.id] ? 'KNOWN POLICE UNIT (you marked it)' : lvl >= 2 ? 'POLICE-STYLE GEAR' : 'POSSIBLE FLEET / WORK VEHICLE';
   $('#aTitle').textContent = titleOf(n);
   $('#aWhy').textContent = whyWords(n);
   const tr = whereNow(n), th = turnHint(n);
   $('#aSub').textContent = t - n.last > 4000
     ? `Last heard ${ago(t - n.last)} · was ${nearWord(n.rssi)}`
-    : `${nearWord(n.rssi)} · ${n.rssi} dBm · ${band(n.ch)}${tr ? ' · ' + tr : ''}${th ? ' · ' + th : ''}`;
+    : `${nearOf(n)} · ${n.rssi} dBm · ${n.drone ? 'Remote ID' : n.bt ? 'Bluetooth' : band(n.ch)}${tr ? ' · ' + tr : ''}${th ? ' · ' + th : ''}`;
 }
 
 // ---------- Bluetooth ----------
@@ -844,14 +882,16 @@ function updateCard(n, t) {
   const q = s => el.querySelector(s);
   q('.title').textContent = titleOf(n);
   setH(q('.sig'), 0, barsSvg(stale ? -100 : n.rssi, c.color) + `<b>${n.rssi}</b>`);
-  q('.near').textContent = stale ? ago(t - n.last) : nearWord(n.rssi);
+  q('.near').textContent = stale ? ago(t - n.last) : nearOf(n);
   const mk = maker(n), nameBit = n.kind === 'hidden' || (n.flags & 2) ? 'hidden name' : n.shape ? `name like ${n.shape}` : '';
   q('.sub').textContent = [mk, nameBit].filter(Boolean).join(' · ') || ' ';
   const up = upMinNow(n), chips = [];
   if (t - n.first < 60000) chips.push(['NEW', 'new']);
   if (n.ch) chips.push([band(n.ch)]);
+  if (n.bt) chips.push(['Bluetooth']);
+  if (n.drone) { chips.push(['Remote ID']); for (const w of droneWords(n)) chips.push([w, 'hot']); }
   if (n.gen) chips.push([genWords(n.gen)]);
-  if (n.kind) chips.push([secWords(n)]);
+  if (n.kind && !n.bt && !n.drone) chips.push([secWords(n)]);
   if (up != null && up < 120) chips.push(['turned on ' + upWords(n) + ' ago', 'hot']);
   if (n.clients) chips.push([`${n.clients >= 8 ? '8+' : n.clients} device${n.clients === 1 ? '' : 's'} talking`]);
   else if (n.sta > 0) chips.push([`${n.sta} connected`]);
@@ -926,7 +966,7 @@ function render() {
   const active = all.filter(n => t - n.last <= 4000);
   $('#cnt').textContent = m === 'off' && !all.length ? '–' : (b.inRange ?? active.length);
   const newMin = all.filter(n => t - n.first <= 60000).length;
-  $('#split').innerHTML = `2.4 GHz <b>${b.a24 ?? 0}</b> · 5 GHz <b>${b.a5 ?? 0}</b> · <b>${newMin}</b> new in the last minute · <b>${all.length}</b> seen this session`;
+  $('#split').innerHTML = `2.4 GHz <b>${b.a24 ?? 0}</b> · 5 GHz <b>${b.a5 ?? 0}</b> · <b>${newMin}</b> new in the last minute · <b>${all.length}</b> seen this session${b.bleDuty != null && !isNaN(b.bleDuty) ? ` · Bluetooth ${b.bleDuty ? 'listening' : 'off'}` : ''}`;
   // riding with you: heard 80%+ of the time over 1.5 miles of driving (your car, your phone, a passenger). Alert-level gear is never hidden.
   if (t - st.rideT >= 900) {
     const dOdo = st.odo - st.odoTick; st.odoTick = st.odo; st.rideT = t;
