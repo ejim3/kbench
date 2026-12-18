@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="9.3.2">
+<meta name="kbench-version" content="9.4">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -1809,6 +1809,7 @@ body.testing{padding-bottom:24px}
     <section class="card conncard">
       <div class="cc-top"><span class="bdot" id="bDot"></span><div style="min-width:0"><b id="bState">Not connected</b><small id="bInfo"></small></div></div>
       <div class="btnrow"><button id="bConnect" class="btn primary">Connect</button><button id="bDemo" class="btn">Demo</button></div>
+      <div class="btnrow"><button id="bListen" class="btn">Listen only (no connection)</button></div>
     </section>
     <h2 class="sec-h">Watchlist · <span id="watchN">0</span></h2>
     <div class="list" id="watchBox">
@@ -2098,6 +2099,7 @@ function together(n) {  // a different kind of police gear (Wi-Fi fleet box vs B
   return !!other && t - other < 30000 && t - n.last < 30000;
 }
 function alertLevel(n) {  // 2 likely police gear, 1 possible, 0 none. A watchlist rule: 2 for police, else 1.
+  if (n.adv) return n.plvl || 0;  // 9.4 listen-only: police gear bit from the board's broadcast
   if (n.probe) return n.plvl || 0;  // Q line: a device asking for a police-type or watchlist name
   const w = watchOn(n);
   return Math.max(w ? (w.cat === 'police' ? 2 : 1) : 0, baseLevel(n));
@@ -2116,6 +2118,7 @@ function catOf(n) {
 const isMine = n => !!(mem.own[n.id] || n.mine);
 const DRONE_MAKERS = {'1581': 'DJI'};  // CTA-2063 manufacturer codes (first 4 characters of a drone serial)
 function titleOf(n) {
+  if (n.adv) return `${n.name} (board broadcast)`;
   if (n.probe) return `Device asking for "${n.name}"`;
   if (n.drone) return `Drone${DRONE_MAKERS[n.dmk] ? ' (' + DRONE_MAKERS[n.dmk] + ')' : ''}, Remote ID`;
   const b = brandName(n.brand);
@@ -2630,7 +2633,7 @@ function policeAlert(n) {
   addEvent(`${lvl >= 2 || n.drone ? '' : 'Possible: '}${titleOf(n)}, ${nearOf(n)} (${n.rssi} dBm)${why ? ' · ' + why : ''}`, lvl >= 2 ? 'police' : 'warn');
   if (!keepCur) attention(n, lvl);
   play(lvl >= 2 ? 'police' : 'maybe');
-  speak(wr ? `Watchlist, ${wr.label}, ${nearWord(n.rssi)}` : n.probe ? `Device asking for ${n.name}, ${nearWord(n.rssi)}` : n.drone ? `Drone nearby${n.hgt > -1000 ? ', ' + Math.round(n.hgt * 3.281) + ' feet up' : ''}` : n.bt ? (lvl >= 2 ? 'Police body camera, close' : 'Possible Axon gear, close') : mem.cop[n.id] ? `Known police unit${mem.note[n.id] ? ', ' + mem.note[n.id] : ''}, ${nearWord(n.rssi)}` : lvl >= 2 ? `${titleOf(n).replace(/\(.*\)/, '')}, ${nearWord(n.rssi)}` : `Possible fleet gear, ${nearWord(n.rssi)}`);
+  speak(n.adv ? `${n.name} nearby` : wr ? `Watchlist, ${wr.label}, ${nearWord(n.rssi)}` : n.probe ? `Device asking for ${n.name}, ${nearWord(n.rssi)}` : n.drone ? `Drone nearby${n.hgt > -1000 ? ', ' + Math.round(n.hgt * 3.281) + ' feet up' : ''}` : n.bt ? (lvl >= 2 ? 'Police body camera, close' : 'Possible Axon gear, close') : mem.cop[n.id] ? `Known police unit${mem.note[n.id] ? ', ' + mem.note[n.id] : ''}, ${nearWord(n.rssi)}` : lvl >= 2 ? `${titleOf(n).replace(/\(.*\)/, '')}, ${nearWord(n.rssi)}` : `Possible fleet gear, ${nearWord(n.rssi)}`);
   learnSpot(n);
 }
 function updateAlert() {  // Drive hero: alert state, or all clear / link state when no alert
@@ -2643,7 +2646,7 @@ function updateAlert() {  // Drive hero: alert state, or all clear / link state 
   $('#alert').classList.toggle('maybe', lvl < 2);
   $('#alert').classList.toggle('stale', !live);
   const wr = watchOn(n) || probeRule(n);
-  $('#aTag').textContent = wr ? `WATCHLIST: ${wr.label.toUpperCase()}` : n.probe ? `PROBE: ${n.name.toUpperCase()}` : n.drone ? 'DRONE NEARBY' : n.bt ? (lvl >= 2 ? 'POLICE BODY CAMERA / AXON GEAR' : 'POSSIBLE AXON / TASER GEAR') : mem.cop[n.id] ? `KNOWN POLICE UNIT${mem.note[n.id] ? ': ' + mem.note[n.id].toUpperCase() : ''}` : lvl >= 2 ? 'POLICE-STYLE GEAR' : 'POSSIBLE FLEET / WORK VEHICLE';
+  $('#aTag').textContent = n.adv ? `BROADCAST: ${n.name.toUpperCase()}` : wr ? `WATCHLIST: ${wr.label.toUpperCase()}` : n.probe ? `PROBE: ${n.name.toUpperCase()}` : n.drone ? 'DRONE NEARBY' : n.bt ? (lvl >= 2 ? 'POLICE BODY CAMERA / AXON GEAR' : 'POSSIBLE AXON / TASER GEAR') : mem.cop[n.id] ? `KNOWN POLICE UNIT${mem.note[n.id] ? ': ' + mem.note[n.id].toUpperCase() : ''}` : lvl >= 2 ? 'POLICE-STYLE GEAR' : 'POSSIBLE FLEET / WORK VEHICLE';
   $('#aTitle').textContent = titleOf(n);
   $('#aName').textContent = n.probe ? '' : n.name || '';
   setH($('#aWhy'), 0, whyWords(n).split(' · ').filter(Boolean).map(w => `<span>${esc(w)}</span>`).join(''));
@@ -3127,7 +3130,7 @@ function updateCard(n, t) {
   setH(q('.sig'), 0, barsSvg(stale ? -100 : n.rssi, c.color) + `<b>${n.rssi}</b>`);
   q('.near').textContent = stale ? ago(t - n.last) : nearOf(n);
   const mk = maker(n), nameBit = n.kind === 'hidden' || (n.flags & 2) ? 'hidden name' : n.shape ? `name like ${n.shape}` : '';
-  q('.sub').textContent = n.probe ? 'A nearby phone or device is asking for this network' + (n.ch ? ' · heard on ch ' + n.ch : '')
+  q('.sub').textContent = n.adv ? 'From the board\'s broadcast (listen-only mode, no connection)' : n.probe ? 'A nearby phone or device is asking for this network' + (n.ch ? ' · heard on ch ' + n.ch : '')
     : (n.name || hid ? [titleOf(n), mk] : [mk, nameBit]).filter(Boolean).join(' · ') || c.label;
   const pts = n.hist.filter(p => t - p[0] <= 120000);
   setH(q('.mini'), 0, pts.length > 1 && pts[pts.length - 1][0] - pts[0][0] >= 15000 ? `<path d="${sparkPath(pts, t - 120000, 120000, 56, 16, -100, -30)}" transform="translate(0 1)" fill="none" stroke="${c.color}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>` : '');
@@ -3769,6 +3772,61 @@ function connToggle() {
 }
 $('#conn').onclick = connToggle;
 $('#bConnect').onclick = connToggle;
+// 9.4 listen-only: when the connection will not stay up, read the board's broadcast instead (sent every second, no
+// connection needed): networks heard, storage, and which police gear types it heard in the last 10 s.
+const ADV_BITS = [[0x04, 'Axon body camera Wi-Fi', 2], [0x02, 'Axon police device Wi-Fi', 2], [0x08, 'Cradlepoint fleet router', 1],
+                  [0x10, 'Sierra fleet router', 1], [0x01, 'Car-number 5 GHz network', 1]];
+let advInfo = null;
+function advLine(md) {
+  if (!md || md.byteLength < 16 || md.getUint8(0) !== 0x4B || md.getUint8(1) !== 0x42) return;
+  const t = now(), bits = md.getUint8(15);
+  advInfo = {t, active: md.getUint8(9), storage: md.getUint8(13), fw: md.getUint8(2), marks: md.getUint8(12)};
+  for (const [b, label, lvl] of ADV_BITS) {
+    if (!(bits & b)) continue;
+    const n = getNet('adv:' + b);
+    Object.assign(n, {adv: true, probe: true, kind: 'probe', name: label, plvl: lvl, pfixed: true});
+    heard(n.id, -70);
+    policeAlert(n);
+  }
+}
+async function listenOnly() {
+  audioUnlock();
+  if (!navigator.bluetooth) { toast('This browser has no Bluetooth. Open this page in Bluefy.'); return; }
+  st.userStop = true;
+  try { if (st.device && st.device.gatt.connected) st.device.gatt.disconnect(); } catch (_) {}
+  if (st.mode !== 'demo') setMode('off'); else stopDemo(true);
+  const onAdv = ev => { try { advLine(ev.manufacturerData && ev.manufacturerData.get(0xFFFF)); } catch (_) {} };
+  try {
+    if (navigator.bluetooth.requestLEScan) {
+      await navigator.bluetooth.requestLEScan({filters: [{namePrefix: 'KBench'}], keepRepeatedDevices: true});
+      navigator.bluetooth.addEventListener('advertisementreceived', onAdv);
+    } else {
+      const dev = st.device || await navigator.bluetooth.requestDevice({filters: [{namePrefix: 'KBench'}], optionalServices: [NUS]});
+      st.device = dev;
+      if (!dev.watchAdvertisements) throw new Error('this browser cannot read board broadcasts');
+      dev.addEventListener('advertisementreceived', onAdv);
+      await dev.watchAdvertisements();
+    }
+  } catch (e) { toast('Listen-only did not start: ' + e.message); addEvent('Listen-only did not start: ' + e.message, 'warn'); return; }
+  st.listen = true;
+  addEvent('Listen-only mode: reading the board broadcast, no connection', 'good');
+  toast('Listening to the board broadcast…');
+  showTab('drive');
+}
+$('#bListen').onclick = listenOnly;
+setInterval(() => {
+  if (!st.listen) return;
+  let bar = document.getElementById('listenBar');
+  if (!bar) {
+    bar = document.createElement('div'); bar.id = 'listenBar';
+    bar.style.cssText = 'position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 64px);z-index:50;padding:8px 12px;border-radius:12px;background:#171c25;border:1px solid #2f7cf6;color:#eef3f9;font:600 14px system-ui;text-align:center';
+    document.body.appendChild(bar);
+  }
+  const age = advInfo ? Math.round((now() - advInfo.t) / 1000) : null;
+  bar.textContent = !advInfo ? 'Listen-only: waiting for the board broadcast…'
+    : `Listen-only · ${advInfo.active} networks · board storage ${advInfo.storage}% · ${age <= 3 ? 'live' : age + ' s ago'}`;
+  bar.style.borderColor = advInfo && age <= 5 ? '#35d07f' : '#ffad33';
+}, 1000);
 $('#bDemo').onclick = demoGo;
 $('#aClose').onclick = () => { const n = nets.get(alertId); if (n) n.dismissed = now(); $('#alert').hidden = true; alertId = null; updateAlert(); };
 function canRemember(n) {
