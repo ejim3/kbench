@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="11.2">
+<meta name="kbench-version" content="11.3">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -2112,14 +2112,22 @@ body.testing{padding-bottom:24px}
     mlLoad.catch(function () { mlLoad = null; });  // a later try starts fresh
     return mlLoad;
   }
-  function startLib(res, rej) {  // run the library text kept in the page
-    var el = document.getElementById('maplibre-js'), url;
-    if (!el || !el.textContent) { rej(new Error('map library not in this page')); return; }
-    try { url = URL.createObjectURL(new Blob([el.textContent], {type: 'text/javascript'})); } catch (e) { rej(e); return; }
+  var ML_FILE = 'maplibre-gl-5.24.2.js';  // same library, also kept next to the page on the site (backup when the page arrives cut short)
+  function startLib(res, rej) {  // run the library text kept in the page; if it is missing or will not run, load the file from the site
+    var el = document.getElementById('maplibre-js'), url, why = '';
+    function fromSite() {
+      var sc2 = document.createElement('script');
+      sc2.src = new URL(ML_FILE, location.href).href;
+      sc2.onload = function () { if (window.maplibregl) res(window.maplibregl); else rej(new Error('map library did not start')); };
+      sc2.onerror = function () { rej(new Error('map library ' + (why || 'missing') + ', download failed')); };
+      document.head.appendChild(sc2);
+    }
+    if (!el || !el.textContent || el.textContent.length < 500000) { why = el ? 'cut short' : 'not in page'; fromSite(); return; }
+    try { url = URL.createObjectURL(new Blob([el.textContent], {type: 'text/javascript'})); } catch (e) { why = 'blocked'; fromSite(); return; }
     var sc = document.createElement('script');
     sc.src = url;
-    sc.onload = function () { if (window.maplibregl) res(window.maplibregl); else rej(new Error('map library did not start')); };
-    sc.onerror = function () { rej(new Error('map library failed to load')); };
+    sc.onload = function () { if (window.maplibregl) res(window.maplibregl); else { why = 'did not start'; fromSite(); } };
+    sc.onerror = function () { why = 'blocked'; fromSite(); };
     document.head.appendChild(sc);
   }
 
@@ -2588,7 +2596,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v11.2</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v11.3</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -2768,7 +2776,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v11.2 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v11.3 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
