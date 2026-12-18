@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="9.3.1">
+<meta name="kbench-version" content="9.3.2">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -2767,7 +2767,7 @@ async function connect() {
   stopDemo(true);
   st.device = dev; st.userStop = false;
   dev.addEventListener('gattserverdisconnected', onDisconnected);
-  try { await openGatt(); } catch (e) { toast('Could not connect: ' + e.message); setMode('off'); return; }
+  try { await openGatt(); } catch (e) { st.linkFails = (st.linkFails || 0) + 1; toast('Could not connect: ' + e.message + ' Retrying…'); setMode('off'); return; }
   showTab('drive');
   wake();
 }
@@ -2782,6 +2782,13 @@ async function openGatt() {
     const svc = await gattStep(server.getPrimaryService(NUS), 20000, 'Finding the board service');
     st.tx = await gattStep(svc.getCharacteristic(TX_UUID), 20000, 'Opening the data channel');
     st.rx = await gattStep(svc.getCharacteristic(RX_UUID), 20000, 'Opening the command channel');
+    // 9.3.2 rescue: after a failed or short-lived connection, the first thing sent is BLE 0 (the board stops its own
+    // Bluetooth scanning, saved on the board) so the phone link gets the radio. Board tab can turn scanning back on.
+    if ((st.linkFails || 0) >= 1 || localStorage.kbRescue === '1') {
+      localStorage.kbRescue = '1';
+      const rx = st.rx, d = new TextEncoder().encode('BLE 0\n');
+      try { await gattStep(rx.writeValueWithResponse ? rx.writeValueWithResponse(d) : rx.writeValue(d), 4000, 'Rescue'); st.rescueSent = true; } catch (_) {}
+    }
     st.tx.removeEventListener('characteristicvaluechanged', onNotify);
     st.tx.addEventListener('characteristicvaluechanged', onNotify);
     await gattStep(st.tx.startNotifications(), 20000, 'Starting the data stream');
@@ -2789,8 +2796,9 @@ async function openGatt() {
     try { st.device.gatt.disconnect(); } catch (_) {}
     throw e;
   }
-  st.kicked = false;
+  st.kicked = false; st.linkAt = now();
   st.buf = ''; st.wq = Promise.resolve(); st.lastData = now();
+  if (st.rescueSent) { st.rescueSent = false; addEvent('Rescue: board Bluetooth scanning switched off so the phone link stays up', 'warn'); }
   setMode('live');
   rec.begin(now(), 'live');
   sendCmd('APP');
@@ -2802,6 +2810,7 @@ async function openGatt() {
   if (linkLostSaid) { linkLostSaid = false; play('back'); speakAlways('Board back'); }
 }
 function onDisconnected() {
+  if (!st.userStop && st.mode === 'live' && now() - (st.linkAt || 0) < 30000) st.linkFails = (st.linkFails || 0) + 1;  // dropped soon after connecting
   if (st.mode === 'reconnecting' || st.mode === 'connecting') return;  // a retry loop or a connect attempt is already running
   endSync(); hideChips(); stopGps(); cancelLinkTest();
   st.rx = st.tx = null;
@@ -2819,7 +2828,7 @@ function onDisconnected() {
   let delay = 800;
   const again = async () => {
     if (st.mode !== 'reconnecting') return;
-    try { await openGatt(); } catch (e) { setMode('reconnecting'); delay = Math.min(delay * 1.6, 8000); setTimeout(again, delay); }  // openGatt set 'connecting'; put it back or the retry loop stops
+    try { await openGatt(); } catch (e) { st.linkFails = (st.linkFails || 0) + 1; setMode('reconnecting'); delay = Math.min(delay * 1.6, 8000); setTimeout(again, delay); }  // openGatt set 'connecting'; put it back or the retry loop stops
   };
   setTimeout(again, delay);
 }
