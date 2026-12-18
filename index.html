@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d10">
 <title>KBench Live</title>
-<meta name="kbench-version" content="7.0">
+<meta name="kbench-version" content="7.1">
 <style>
 :root{--bg:#0b0d10;--card:#151a21;--card2:#1d232c;--line:#28303b;--text:#eaf0f7;--muted:#8e9aaa;--good:#3ddc84;--warn:#ffb020;--bad:#ff4d4f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -128,7 +128,7 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(11,13,16
 </header>
 <main>
   <section id="start" class="panel">
-    <h1>KBench Live · v7</h1>
+    <h1>KBench Live · v7.1</h1>
     <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
     <button id="connectBig" class="bigbtn">Connect to the board</button>
     <button id="demoBtn" class="ghost">Try the demo (fake data)</button>
@@ -282,7 +282,7 @@ function saveMem() {
   } catch (e) { toast('Phone memory could not be saved'); }
 }
 const LOCK_M = 400, r3 = x => Math.round(x * 1000) / 1000;
-function here() { const g = st.gps; return g && now() - g.t < 20000 && g.acc < 100 ? g : null; }
+function here() { const g = st.gps; return g && now() - g.t < GPS_AGE && g.acc < 100 ? g : null; }
 
 // ---------- words ----------
 // Bluetooth gear sends ~10 dB weaker than a router, so the same reading means closer
@@ -421,8 +421,8 @@ function heard(id, r) {
   n.hist.push([t, r]);
   if (n.hist.length > 240) n.hist.shift();
   const g = here();  // where you were when it was first heard and when it was strongest (kept only while this page is open)
-  if (g) {
-    const p = {lat: g.lat, lon: g.lon, t, spd: mySpd()};
+  if (g && g.acc <= 35 && t - g.t < 5000) {
+    const p = {lat: g.lat, lon: g.lon, t, spd: mySpd(), spot: st.spotName, placement: st.placement || 0};
     if (n.p0 === undefined) n.p0 = t - n.first < 5000 ? p : null;
     if (n.pkR == null || r > n.pkR) { n.pkR = r; n.pk = p; }
     if ((n.alertLvl || 0) > 0 && g.hdg != null && !isNaN(g.hdg) && g.spd > 2) { (n.hd || (n.hd = [])).push([t, g.hdg, r]); if (n.hd.length > 60) n.hd.shift(); }
@@ -497,9 +497,18 @@ function handleLine(line) {
         if (was && was !== f[2]) addEvent(`Board switched to the ${f[2] === 'EXT' ? 'plug-in' : 'built-in'} antenna`, 'good');
       }
       break;
+    case 'P':
+      if (linkTest && Number.isFinite(+f[1])) {
+        const ms = Math.round(performance.now() - linkTest.start);
+        cancelLinkTest();
+        const msg = 'Board replied in ' + ms + ' ms. Sound plays on this phone.';
+        toast(msg); addEvent(msg, 'good');
+      }
+      break;
     case 'S': {
-      const b = st.board;
+      const b = st.board, previousGps = b.gps;
       [b.inRange, b.a24, b.a5, b.fps, b.dropped, b.logPct, b.marks, b.ch, b.gps, b.timeSet, b.liveDropped, b.bleDuty, b.bleAdv, b.btA, b.drA] = f.slice(2).map(Number);
+      if (Number.isFinite(previousGps) && b.gps > previousGps) gpsAwaiting = 0;
       countHist.push([t, b.inRange]);
       while (countHist.length && t - countHist[0][0] > 300000) countHist.shift();
       break;
@@ -791,7 +800,6 @@ async function connect() {
   st.device = dev; st.userStop = false;
   dev.addEventListener('gattserverdisconnected', onDisconnected);
   try { await openGatt(); } catch (e) { toast('Could not connect: ' + e.message); setMode('off'); return; }
-  startGps();
   wake();
 }
 async function openGatt() {
@@ -808,13 +816,13 @@ async function openGatt() {
   setMode('live');
   sendCmd('APP');
   sendCmd('TIME ' + Date.now());
-  sendGps(true);
+  startGps();
   addEvent('Connected to the board', 'good');
   clearTimeout(linkLostT);
   if (linkLostSaid) { linkLostSaid = false; play('back'); speakAlways('Board back'); }
 }
 function onDisconnected() {
-  endSync(); hideChips();
+  endSync(); hideChips(); stopGps(); cancelLinkTest();
   st.rx = st.tx = null;
   if (st.userStop) { setMode('off'); addEvent('Disconnected'); return; }
   setMode('reconnecting');
@@ -835,16 +843,25 @@ function onDisconnected() {
   setTimeout(again, delay);
 }
 async function wake() { try { if ('wakeLock' in navigator) st.wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.mode !== 'off') wake(); });
+document.addEventListener('visibilitychange', () => {
+  if (st.mode !== 'live') return;
+  if (document.hidden) {
+    if (st.gpsState !== 'denied') stopGps();
+    cancelLinkTest();
+  } else {
+    wake();
+    startGps();
+  }
+});
 
 // ---------- range readings and cop spots ----------
 function rangeWords() {  // close passes (any network that got to -70 dBm or louder) per board spot, plus police-style gear
   const med = xs => [...xs].sort((a, z) => a - z)[Math.floor(xs.length / 2)];
   const spots = [...new Set(st.ranges.filter(r => !r.cop).map(r => r.spot))];
   let w = spots.map(sp => { const xs = st.ranges.filter(r => !r.cop && r.spot === sp).map(r => r.ft); return `${sp || 'spot not set'}: median ${med(xs)} ft (${xs.length})`; }).join(' / ');
-  if (w) w = ' · close-pass range ' + w;
+  if (w) w = ' · first-to-peak travel ' + w;
   const cop = st.ranges.filter(r => r.cop).map(r => r.ft);
-  if (cop.length) w += ` · police-style gear: best ${Math.max(...cop)} ft, median ${med(cop)} ft (${cop.length})`;
+  if (cop.length) w += ` · alert travel to peak: best ${Math.max(...cop)} ft, median ${med(cop)} ft (${cop.length})`;
   return w;
 }
 const SPOT_M = 200, SPOT_WARN_M = 400;
@@ -869,33 +886,74 @@ function checkSpots(t) {  // heads-up when you drive toward a place where you ma
 }
 
 // ---------- GPS (sent to the board, which logs it next to the Wi-Fi data) ----------
+// Treat a location provider timestamp as a sample, even when the car is parked.
+// Background tabs can resume with buffered updates. Keep those out of new drive records.
+const GPS_AGE = 15000;
+let gpsEpoch = 0, gpsRequested = 0, gpsAwaiting = 0;
+function stopGps() {
+  ++gpsEpoch;
+  if (st.gpsWatch != null) {
+    try { navigator.geolocation.clearWatch(st.gpsWatch); } catch {}
+  }
+  st.gpsWatch = null;
+  st.gps = st.gpsSent = null;
+  st.gpsSentT = gpsRequested = gpsAwaiting = 0;
+  st.gpsState = 'off';
+}
 function startGps() {
-  if (st.gpsWatch != null) return;
+  if (st.mode !== 'live' || document.hidden || st.gpsWatch != null || st.gpsState === 'denied') return;
   if (!navigator.geolocation) { st.gpsState = 'na'; return; }
+  const epoch = ++gpsEpoch;
+  gpsRequested = now();
   st.gpsState = 'wait';
-  st.gpsWatch = navigator.geolocation.watchPosition(p => {
-    const c = p.coords;
-    if (st.gps && c.accuracy < 35 && !(c.speed != null && c.speed < 0.5)) {
+  const current = () => epoch === gpsEpoch && st.mode === 'live' && !document.hidden;
+  const fail = e => {
+    if (!current()) return;
+    if (e.code === 1) {
+      stopGps();
+      st.gpsState = 'denied';
+    } else if (!st.gps || now() - st.gps.t >= GPS_AGE) st.gpsState = 'wait';
+  };
+  const receive = p => {
+    if (!current()) return;
+    const c = p.coords, t = now(), sample = Number(p.timestamp);
+    if (!Number.isFinite(sample) || sample > t + 1000 || t - sample >= GPS_AGE ||
+        sample <= (st.gps?.t || 0) || !Number.isFinite(c.latitude) || !Number.isFinite(c.longitude) ||
+        !Number.isFinite(c.accuracy) || c.accuracy < 0 || Math.abs(c.latitude) > 90 || Math.abs(c.longitude) > 180) return;
+    if (st.gps && sample - st.gps.t < GPS_AGE && c.accuracy < 35 && st.gps.acc < 35 && !(c.speed != null && c.speed < 0.5)) {
       const d = distM(st.gps, {lat: c.latitude, lon: c.longitude});
       if (d > 3 && d < 500) st.odo += d;
     }
-    st.gps = {lat: c.latitude, lon: c.longitude, acc: c.accuracy, spd: c.speed, hdg: c.heading, alt: c.altitude, t: now()};
+    st.gps = {lat: c.latitude, lon: c.longitude, acc: c.accuracy, spd: c.speed, hdg: c.heading, alt: c.altitude, t: sample};
     st.gpsState = 'ok';
-    sendGps(false);
-  }, e => { st.gpsState = e.code === 1 ? 'denied' : 'wait'; }, {enableHighAccuracy: true, maximumAge: 1000, timeout: 30000});
+    sendGps();
+  };
+  st.gpsReceive = receive; st.gpsFail = fail;
+  try {
+    st.gpsWatch = navigator.geolocation.watchPosition(receive, fail, {enableHighAccuracy: true, maximumAge: 1000, timeout: 20000});
+  } catch (e) { fail(e); }
+}
+function refreshGps(t) {
+  if (st.mode !== 'live' || document.hidden || !['ok', 'wait'].includes(st.gpsState)) return;
+  if (t - (st.gps?.t || gpsRequested) < GPS_AGE || t - gpsRequested < 20000) return;
+  gpsRequested = t;
+  try {
+    navigator.geolocation.getCurrentPosition(st.gpsReceive, st.gpsFail, {enableHighAccuracy: true, maximumAge: 0, timeout: 10000});
+  } catch (e) { st.gpsFail(e); }
 }
 function distM(a, b) {
   const k = Math.PI / 180, x = (b.lon - a.lon) * k * Math.cos((a.lat + b.lat) * k / 2), y = (b.lat - a.lat) * k;
   return Math.sqrt(x * x + y * y) * 6371000;
 }
-function sendGps(force) {
+function sendGps() {
   const g = st.gps, t = now();
-  if (!g || st.mode !== 'live' || t - g.t > 30000) return;
+  if (!g || g === st.gpsSent || st.mode !== 'live' || document.hidden || t - g.t >= GPS_AGE) return;
   const moved = st.gpsSent ? distM(st.gpsSent, g) : Infinity;
-  if (!force && (t - st.gpsSentT < 1000 || (moved < 10 && t - st.gpsSentT < 10000))) return;
+  if (t - st.gpsSentT < 1000 || (moved < 10 && t - st.gpsSentT < 10000)) return;
   const num = (v, d) => v == null || isNaN(v) ? '-1' : v.toFixed(d);
-  sendCmd(`GPS ${g.lat.toFixed(7)} ${g.lon.toFixed(7)} ${(g.acc || 0).toFixed(1)} ${num(g.spd, 2)} ${num(g.hdg, 1)} ${g.alt == null ? 0 : g.alt.toFixed(0)}`);
+  if (!sendCmd(`GPS ${g.lat.toFixed(7)} ${g.lon.toFixed(7)} ${(g.acc || 0).toFixed(1)} ${num(g.spd, 2)} ${num(g.hdg, 1)} ${g.alt == null ? 0 : g.alt.toFixed(0)}`)) return;
   st.gpsSent = g; st.gpsSentT = t;
+  if (!gpsAwaiting && Number.isFinite(st.board.gps)) gpsAwaiting = t;
 }
 
 // ---------- screen ----------
@@ -1070,9 +1128,10 @@ function render() {
   $('#connTxt').textContent = {off: 'Not connected', connecting: 'Connecting…', reconnecting: 'Reconnecting…', demo: 'Demo (tap to stop)'}[m]
     || (stalled ? 'No data…' : 'Live');
   const gp = $('#gpsP'), g = st.gps, gs = st.gpsState;
-  const fresh = g && t - g.t < 15000;
-  gp.className = 'pill ' + (gs === 'ok' && fresh ? 'good' : gs === 'denied' ? 'bad' : gs === 'off' ? '' : 'warn');
-  $('#gpsTxt').textContent = gs === 'off' ? 'GPS off' : gs === 'na' ? 'No GPS' : gs === 'denied' ? 'GPS blocked' : !fresh ? 'GPS waiting' :
+  const fresh = g && t - g.t < GPS_AGE;
+  const gpsDelayed = fresh && gpsAwaiting && t - gpsAwaiting > 6000;
+  gp.className = 'pill ' + (gs === 'ok' && fresh && !gpsDelayed ? 'good' : gs === 'denied' ? 'bad' : gs === 'off' ? '' : 'warn');
+  $('#gpsTxt').textContent = gs === 'off' ? 'GPS off' : gs === 'na' ? 'No GPS' : gs === 'denied' ? 'GPS blocked' : !fresh ? (g ? 'GPS stale' : 'GPS waiting') : gpsDelayed ? 'GPS unconfirmed' :
     `GPS ±${Math.round(g.acc)} m` + (g.spd != null && !isNaN(g.spd) ? ` · ${Math.round(g.spd * 2.237)} mph` : '');
   $('#markP').textContent = `${b.marks || 0} mark${b.marks === 1 ? '' : 's'}`;
   $('#logP').textContent = b.logPct != null ? `Storage ${b.logPct}%` : 'Storage –';
@@ -1100,15 +1159,16 @@ function render() {
   // Range: for alert gear you drove toward, how far before its strongest point you first heard it
   for (const n of all) {
     if (n.rangeDone || !n.p0 || !n.pk || t - n.last < 20000) continue;
+    if (n.p0.placement !== n.pk.placement || n.bt || n.drone) { n.rangeDone = true; continue; }
     n.rangeDone = true;
     const lvl = alertLevel(n);
     if (!lvl && !(n.pkR >= -70)) continue;  // only close passes count for ordinary networks
     const d = distM(n.p0, n.pk);
     if (d < 30 || n.pk.spd == null || n.pk.spd < 2) continue;  // you didn't drive toward it: no range reading
     const ft = Math.round(d * 3.281 / 10) * 10;
-    st.ranges.push({ft, spot: st.spotName, cop: !!lvl});
+    st.ranges.push({ft, spot: n.p0.spot, cop: !!lvl});
     if (st.ranges.length > 3000) st.ranges.shift();
-    if (lvl) addEvent(`Range: heard ${titleOf(n)} ${ft} ft before its strongest point (${band(n.ch)})`, 'good');
+    if (lvl) addEvent(`Traveled ${ft} ft from first signal to peak for ${titleOf(n)} (${band(n.ch)})`, 'good');
   }
   checkSpots(t);
   const best = active.filter(n => !n.ride && !isMine(n)).reduce((a, n) => !a || n.rssi > a.rssi ? n : a, null);
@@ -1137,7 +1197,7 @@ function render() {
   $('#spotB').textContent = '📍 ' + (st.spotName || 'Board spot');
   $('#health').textContent = m === 'off' ? '' :
     `Board: listening on channel ${b.ch ?? '–'} · ${b.fps ?? 0} Wi-Fi packets/s · ${(b.dropped || 0) + (b.liveDropped || 0)} lost` +
-    (b.gps != null ? ` · ${b.gps} GPS points saved` : '') + (b.boot ? ` · firmware v${b.fw} · power-up #${b.boot}` : '') + (b.sync ? ' · ' + b.sync : '') + rangeWords();
+    (b.gps != null ? ` · ${b.gps} GPS points received` : '') + (b.boot ? ` · firmware v${b.fw} · power-up #${b.boot}` : '') + (b.sync ? ' · ' + b.sync : '') + rangeWords();
   const hi = Math.max(10, ...countHist.map(p => p[1]));
   const span = countHist.length ? Math.max(30000, t - countHist[0][0]) : 30000;  // last 5 min, or since connecting
   setH($('#cntSpark'), 0, countHist.length > 1 ?
@@ -1167,7 +1227,8 @@ function render() {
   empty.hidden = vis.length > 0 || m === 'off';
   empty.textContent = st.filter === 'police' ? 'No police-style gear right now. That is normal most of the time.' : 'Nothing heard yet…';
   updateAlert();
-  sendGps(false);
+  refreshGps(t);
+  sendGps();
 }
 
 // ---------- demo (fake data, same code path as the board) ----------
@@ -1350,17 +1411,31 @@ $('#antB').onclick = () => {  // A/B test: switch the board between its chip ant
   if (next === 'EXT' && !confirm('Switch to the plug-in antenna? Only do this with an antenna plugged into the board, or it will hear almost nothing.')) return;
   sendCmd('ANT ' + next);
 };
+let linkTest = null;
+function cancelLinkTest() {
+  if (linkTest) clearTimeout(linkTest.timer);
+  linkTest = null;
+}
 $('#testB').onclick = () => {
   audioUnlock();
   setTimeout(() => play('police', true), 120);
-  toast('Alarm test: turn the volume up with the side buttons now. Heard nothing? Flip the silent switch off.');
+  if (st.mode !== 'live') { toast('Phone sound test. Connect to check the board too.'); return; }
+  if (linkTest) return;
+  toast('Testing phone sound and board connection…');
+  linkTest = {start: performance.now(), timer: setTimeout(() => {
+    linkTest = null;
+    const msg = 'No board reply in 3 seconds. Check the connection while parked.';
+    toast(msg); addEvent(msg, 'warn');
+  }, 3000)};
+  sendCmd('PING');
 };
 $('#spotB').onclick = () => {
   audioUnlock();
-  chipStage(SPOTS, 'Where is the board now? Range numbers are kept per spot.', null, name => {
+  chipStage(SPOTS, 'Where is the board now? Travel to peak is kept per spot.', null, name => {
     if (!sendCmd(`MARK 7 spot ${name}`.slice(0, 29))) { toast('Not connected.'); return; }
+    if (name !== st.spotName) st.placement = (st.placement || 0) + 1;
     st.spotName = name; if (st.mode !== 'demo') store.kbBoardSpot = name;
-    addEvent(`Board spot: ${name}. Range readings from now on count for this spot.`, 'good');
+    addEvent(`Board spot: ${name}. New passes count for this spot.`, 'good');
     render();
   });
 };
