@@ -2158,7 +2158,21 @@ body.testing{padding-bottom:24px}
       if (b.dataset.l === 'tiles') { startGl(); setGlMode(); } else draw();
     }; });
     root.querySelectorAll('[data-z]').forEach(function (b) { b.onclick = function () { zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, +b.dataset.z); }; });
-    q('[data-me]').onclick = function () { var g = o.here(); if (g) { center(g, Math.max(v.z, 15)); } else if (o.toast) o.toast('No GPS fix yet'); };
+    var fix = null, asked = 0;
+    function me() { return o.here() || (fix && now() - fix.t < 300000 ? fix : null); }
+    function locate(z) {  // one location reading from the phone (it stays on the phone), used to center the map
+      var geo = navigator.geolocation;
+      if (!geo || typeof geo.getCurrentPosition !== 'function' || now() - asked < 10000) return false;
+      asked = now();
+      try {
+        geo.getCurrentPosition(function (pos) {
+          fix = {lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, t: now()};
+          if (z) center(fix, z); else draw();
+        }, function () { if (z && o.toast) o.toast('Location is off for this page'); }, {enableHighAccuracy: false, maximumAge: 120000, timeout: 10000});
+      } catch (e) { return false; }
+      return true;
+    }
+    q('[data-me]').onclick = function () { var g = me(); if (g) center(g, Math.max(v.z, 15)); else if (!locate(15) && o.toast) o.toast('No GPS fix yet'); };
     q('[data-fit]').onclick = function () { fit(); draw(); };
     q('[data-style]').onclick = function () {
       layers.style = layers.style === 'light' ? 'dark' : 'light'; layers.tiles = true;
@@ -2217,8 +2231,8 @@ body.testing{padding-bottom:24px}
       a.cells.forEach(function (c, key) { var p = cellCenter(key); la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lon); lo1 = Math.max(lo1, p.lon); });
       a.ev.forEach(function (e) { if (hasPos(e)) { la0 = Math.min(la0, e.la); la1 = Math.max(la1, e.la); lo0 = Math.min(lo0, e.lo); lo1 = Math.max(lo1, e.lo); } });
       if (!isFinite(la0)) {  // nothing saved yet: where you are, or the whole country
-        var g = o.here();
-        if (g) { v.x = wx(g.lon); v.y = wy(g.lat); v.z = 14; v.set = true; } else { v.x = wx(-98.5); v.y = wy(39.5); v.z = 3; }
+        var g = me();
+        if (g) { v.x = wx(g.lon); v.y = wy(g.lat); v.z = 14; v.set = true; } else { v.x = wx(-98.5); v.y = wy(39.5); v.z = 3; locate(14); }
         glJump();
         return;
       }
@@ -2394,7 +2408,7 @@ body.testing{padding-bottom:24px}
         ctx.strokeStyle = light ? 'rgba(20,24,31,.75)' : 'rgba(238,243,249,.8)'; ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
       }
       pinGroups(sg).forEach(function (g) { pin(ctx, g.x, g.y, g.missed ? '#a86bff' : '#ff3b4e', g.n > 1 ? String(g.n) : ''); });
-      var gp = o.here();
+      var gp = me();
       if (gp) {
         var gx = sx(gp.lon), gy = sy(gp.lat);
         ctx.beginPath(); ctx.arc(gx, gy, Math.max(9, mPx(gp.acc || 10, gp.lat)), 0, 7); ctx.fillStyle = 'rgba(77,163,255,.2)'; ctx.fill();
