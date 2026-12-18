@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="11.5">
+<meta name="kbench-version" content="11.6">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -1758,9 +1758,8 @@ body.testing{padding-bottom:24px}
 #mapView .mp-danger{color:var(--police);border-color:rgba(255,77,94,.45)}
 #mapView .mp-note{color:var(--faint);font-size:12px;margin:8px 4px 24px}
 #mapView .mp-sync{margin:16px 0 0}
-#mapView .mp-syncrow{display:flex;gap:8px;margin-top:6px}
-#mapView .mp-syncrow input{flex:1 1 auto;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid #2a3140;background:#0e1117;color:inherit}
-#mapView .mp-syncrow .btn{flex:0 0 auto}
+#mapView .mp-sync textarea{width:100%;box-sizing:border-box;margin-top:8px;flex:1 1 auto;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid #2a3140;background:#0e1117;color:inherit}
+#mapView .mp-sync .btn{width:100%;margin-top:8px}
 #mapView .mp-ctl button.on{color:#4da3ff}
 </style>
 <script id="kbmap-js">
@@ -2120,16 +2119,20 @@ body.testing{padding-bottom:24px}
       try { h = location.hash || ''; } catch (e) {}
       if (h.indexOf('#kbmap=') !== 0) return Promise.resolve(null);
       try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-      var kind = h.slice(7, 10), bytes;
-      try { bytes = b64u(h.slice(10)); } catch (e) { return Promise.reject(new Error('the address was cut short')); }
-      var text = kind === 'gz.' && typeof DecompressionStream === 'function'
-        ? new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
-        : kind === 'js.' ? Promise.resolve(new TextDecoder().decode(bytes)) : Promise.reject(new Error('this phone cannot unpack it'));
-      return Promise.all([text, loaded]).then(function (r) {
-        var obj = JSON.parse(r[0]), n = obj && Array.isArray(obj.drives) ? obj.drives.length : 0;
+      return unpack(h.slice(7)).then(function (obj) {
+        var n = obj && Array.isArray(obj.drives) ? obj.drives.length : 0;
         if (!confirm('Add your ' + n + ' drive' + (n === 1 ? '' : 's') + ' from the PC to the map?')) return null;
         return importData(obj);
       });
+    }
+    function importPacked(str) { return unpack(str).then(importData); }
+    function unpack(str) {
+      var kind = str.slice(0, 3), bytes;
+      try { bytes = b64u(str.slice(3)); } catch (e) { return Promise.reject(new Error('the text was cut short')); }
+      var text = kind === 'gz.' && typeof DecompressionStream === 'function'
+        ? new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+        : kind === 'js.' ? Promise.resolve(new TextDecoder().decode(bytes)) : Promise.reject(new Error('this phone cannot unpack it'));
+      return Promise.all([text, loaded]).then(function (r) { return JSON.parse(r[0]); });
     }
 
     function eraseAll() {
@@ -2143,7 +2146,7 @@ body.testing{padding-bottom:24px}
     var api = {gps: gps, event: event, end: function () { finish(); }, flush: function () { return save(true); },
       ready: function () { return loaded; }, areaWords: areaWords, area: function (p, r, f) { return area(p, r || AREA_M, f || 'all', now()); },
       sightings: function (f) { return sightings(f || 'all', now()); }, hotSpots: function (f) { return hotSpots(f || 'all', now()); },
-      exportData: exportData, importData: importData, eraseAll: eraseAll, hashImport: hashImport,
+      exportData: exportData, importData: importData, eraseAll: eraseAll, hashImport: hashImport, importPacked: importPacked,
       info: function () { return {drives: agg.drives, miles: agg.m / 1609.34, hours: agg.ms / 3600000, cells: agg.cells.size, events: agg.ev.length, storage: mode, error: loadErr}; },
       onChange: function (f) { onChange.push(f); }, get ver() { return ver; }, _agg: function () { return agg; }, _drives: function () { return drives; }};
     api.mount = function (el) { var u = mountUi(api, el, {now: now, here: here, speak: opts.speak, toast: opts.toast}); opts.onSync = function () { u.synced(); }; return u; };
@@ -2207,9 +2210,9 @@ body.testing{padding-bottom:24px}
       '<h3 class="sec-h">Hot spots</h3><div class="card mp-hot"></div>' +
       '<h3 class="sec-h">When you see cops</h3><div class="card mp-when"></div>' +
       '<h3 class="sec-h">Totals</h3><div class="card mp-tot"></div>' +
-      '<div class="mp-sync"><div class="mp-sub">Past drives from your PC (same Wi-Fi; run <b>kb2map.py serve</b> on the PC):</div>' +
-        '<div class="mp-syncrow"><input data-pc inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="PC address, like 192.168.1.20:8770">' +
-        '<button class="btn" data-sync>Get my drives</button></div></div>' +
+      '<div class="mp-sync"><div class="mp-sub">Past drives from your PC: in <b>Safari</b> open the address the PC shows, tap <b>Copy my drives</b>, then:</div>' +
+        '<button class="btn" data-paste>Paste drives from PC</button>' +
+        '<textarea data-pastebox hidden rows="3" placeholder="Hold here and tap Paste"></textarea></div>' +
       '<div class="mp-actions"><button class="btn" data-exp>Export history + training data</button><button class="btn" data-imp>Import a history file</button>' +
         '<button class="btn mp-danger" data-erase>Erase map history</button><input type="file" accept="application/json,.json" hidden></div>' +
       '<p class="mp-note">Saved only on this phone. Each mark keeps a snapshot of what the board heard in the minute before, to teach the app later. ' +
@@ -2267,17 +2270,25 @@ body.testing{padding-bottom:24px}
         navigator.share({files: [file], title: name}).catch(function () { download(blob, name); });
       } else download(blob, name);
     };
-    var pcIn = q('[data-pc]');
-    pcIn.value = store.kbPcAddr || '';
-    q('[data-sync]').onclick = function () {
-      var a = (pcIn.value || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
-      if (!/^[\w.-]+(:\d+)?$/.test(a)) { if (o.toast) o.toast('Type the address the PC shows, like 192.168.1.20:8770'); pcIn.focus(); return; }
-      if (!/:\d+$/.test(a)) a += ':8770';
-      pcIn.value = a; try { store.kbPcAddr = a; } catch (e) {}
-      if (o.toast) o.toast('Going to your PC… it brings you right back');
-      try { if (o.leaving) o.leaving(); } catch (e) {}
-      location.href = 'http://' + a + '/send';  // same tab: the PC page comes straight back here with the drives
+    var pasteBox = q('[data-pastebox]');
+    function usePasted(text) {
+      var m = /kbmap=((?:gz|js)\.[\w-]+)/.exec(text || '');
+      if (!m) return false;
+      pasteBox.hidden = true; pasteBox.value = '';
+      api.importPacked(m[1]).then(function (n) {
+        if (o.toast) o.toast(n ? 'Added ' + n + ' drive' + (n === 1 ? '' : 's') + ' from your PC' : 'Your map already has every drive from the PC');
+        listVer = -1; if (!o.here()) fit(); refresh(true);
+      }).catch(function (e) { if (o.toast) o.toast('Paste failed: ' + e.message); });
+      return true;
+    }
+    function askBox() { pasteBox.hidden = false; pasteBox.focus(); if (o.toast) o.toast('Hold in the box and tap Paste'); }
+    q('[data-paste]').onclick = function () {
+      var cb = navigator.clipboard;
+      if (cb && typeof cb.readText === 'function') {
+        cb.readText().then(function (t) { if (!usePasted(t)) { if (t && o.toast) o.toast('The clipboard has something else. Tap Copy my drives on the PC page first.'); else askBox(); } }, askBox);
+      } else askBox();
     };
+    pasteBox.addEventListener('input', function () { if (!usePasted(pasteBox.value) && pasteBox.value.length > 20 && o.toast) o.toast('That is not the drives text from the PC page'); });
     var fileIn = q('input[type=file]');
     q('[data-imp]').onclick = function () { fileIn.value = ''; fileIn.click(); };
     fileIn.onchange = function () {
@@ -2676,7 +2687,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v11.5</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v11.6</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -2856,7 +2867,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v11.5 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v11.6 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
