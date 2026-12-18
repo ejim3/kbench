@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d10">
 <title>KBench Live</title>
+<meta name="kbench-version" content="7.0">
 <style>
 :root{--bg:#0b0d10;--card:#151a21;--card2:#1d232c;--line:#28303b;--text:#eaf0f7;--muted:#8e9aaa;--good:#3ddc84;--warn:#ffb020;--bad:#ff4d4f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -127,7 +128,7 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(11,13,16
 </header>
 <main>
   <section id="start" class="panel">
-    <h1>KBench Live</h1>
+    <h1>KBench Live · v7</h1>
     <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
     <button id="connectBig" class="bigbtn">Connect to the board</button>
     <button id="demoBtn" class="ghost">Try the demo (fake data)</button>
@@ -171,7 +172,7 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(11,13,16
 
 <footer>
   <div id="chips" hidden><span id="chipsLbl">What was it? (optional)</span><div id="chipRow"></div></div>
-  <div class="mhint">Tap as it passes you, then answer the questions</div>
+  <div class="mhint">One tap saves a sighting. Add details when parked.</div>
   <div class="marks">
     <button class="m p" data-m="1"><span>🚓</span>Police</button>
     <button class="m a" data-m="2"><span>🚑</span>Amb / Fire</button>
@@ -264,19 +265,21 @@ const now = () => Date.now();
 st.odo = 0; st.odoTick = 0; st.rideT = 0; st.showMine = false;
 st.ranges = []; st.spotD = {}; st.spotWarn = {}; st.iehIds = {}; st.spotName = store.kbBoardSpot || '';  // this session only
 
-// Memory kept on this phone only (never sent anywhere): fixed spots (R7-style lockouts), units you labeled, and your own devices.
+// The paired board receives confirmed Wi-Fi IDs and channels. Other learning stays on this phone.
 // Fleet-style gear switched on less than 12 h ago (vehicle gear) is never stored by location; ordinary devices are never stored.
 const jget = (k, d) => { try { return JSON.parse(store[k] || '') || d; } catch (e) { return d; } };
-const mem = {lock: jget('kbLock', []), seen: jget('kbSeen', []).filter(x => now() - x.t < 3 * 86400000), not: jget('kbNot', {}), cop: jget('kbCop', {}), own: jget('kbOwn', {}),
+let mem = {channels: jget('kbChannels', {}), pending: jget('kbPending', false), lock: jget('kbLock', []), seen: jget('kbSeen', []).filter(x => now() - x.t < 3 * 86400000), not: jget('kbNot', {}), cop: jget('kbCop', {}), own: jget('kbOwn', {}),
   fp: jget('kbFp', {}), ns: jget('kbNs', {}), cand: jget('kbCand', {}), note: jget('kbNote', {}),
   spots: jget('kbSpots', [])};  // cop spots: places where you answered "Yes, cop". Place and count only, no unit, no time of day.  // model fingerprint -> {yes, no, t}: your answers to alerts. Type-level (a model of gear), not a unit.
 function saveMem() {
+  if (st.mode === 'demo') return;
   try {
+    store.kbChannels = JSON.stringify(mem.channels);
     store.kbLock = JSON.stringify(mem.lock.slice(-300)); store.kbSeen = JSON.stringify(mem.seen.slice(-200));
-    store.kbNot = JSON.stringify(mem.not); store.kbCop = JSON.stringify(mem.cop); store.kbOwn = JSON.stringify(mem.own);
+    store.kbNot = JSON.stringify(mem.not); store.kbCop = JSON.stringify(mem.cop); store.kbPending = JSON.stringify(mem.pending); store.kbOwn = JSON.stringify(mem.own);
     store.kbFp = JSON.stringify(mem.fp); store.kbSpots = JSON.stringify(mem.spots.slice(-200)); store.kbNs = JSON.stringify(mem.ns);
     store.kbCand = JSON.stringify(mem.cand); store.kbNote = JSON.stringify(mem.note);
-  } catch (e) {}
+  } catch (e) { toast('Phone memory could not be saved'); }
 }
 const LOCK_M = 400, r3 = x => Math.round(x * 1000) / 1000;
 function here() { const g = st.gps; return g && now() - g.t < 20000 && g.acc < 100 ? g : null; }
@@ -340,7 +343,7 @@ function alertLevel(n) {  // 2 likely police gear, 1 possible, 0 none (board v3 
   if (mem.cop[n.id] && (fleetish(n) || n.kind === 'KNOWN-UNIT')) return 2;
   let base = n.tier != null && !isNaN(n.tier) ? n.tier : kindInfo(n.kind).cat === 'police' ? 2 : 0;
   if (base >= 2 && n.flags != null && !vehicleLike(n)) base = 1;  // fleet maker but its name shows: only "possible"
-  const lvl = Math.max(base, fpLevel(n), candLevel(n));
+  const lvl = Math.max(base, fpLevel(n));
   return lvl === 1 && together(n) ? 2 : lvl;
 }
 function catOf(n) {
@@ -373,7 +376,6 @@ function whyWords(n) {
   if (n.kind === 'KNOWN-UNIT') w.push('caught from a faint signal before a clean one');
   if (together(n)) w.push('police Bluetooth gear heard at the same time');
   if (fp) w.push(`same fingerprint as ${fp.yes === 1 ? 'a cop' : fp.yes + ' cops'} you marked`);
-  if (candLevel(n)) w.push(`same model was near cops you marked in ${mem.cand[n.ieh].pl.length} places`);
   if (n.vendor && FV_WORDS[n.vendor]) w.push(`${FV_WORDS[n.vendor]} maker ID`);
   if (n.known & 0x06) w.push('Axon-style name'); else if (n.known & 0x19) w.push('fleet-style name');
   if (n.flags & 2) w.push('hidden name');
@@ -468,6 +470,7 @@ function onInfo(f) {
     const fp = mem.fp[n.ieh];
     if (ids.size >= 3 && fp && !fp.common) { fp.common = true; saveMem(); addEvent('Dropped a learned fingerprint: it is on ordinary routers, not police gear', 'warn'); }
   }
+  cacheChannel(n);
   if (!n.last) heard(n.id, +f[3]);
   if (isNew) n.first = now();
   if (alertLevel(n)) policeAlert(n);
@@ -477,8 +480,16 @@ function handleLine(line) {
   const f = line.split(','), t = now();
   st.lastData = t;
   switch (line[0]) {
-    case 'H': st.board.fw = f[2]; st.board.boot = f[3]; st.board.proto = +f[5] || 2; st.board.ant = f[6] || ''; antShow(); if (f[7] != null && f[7] !== '') st.board.known = +f[7]; break;
+    case 'H':
+      st.board.fw = f[2]; st.board.boot = f[3]; st.board.proto = +f[5] || 2;
+      st.board.ant = f[6] || ''; antShow();
+      st.board.known = +f[7] || 0;
+      // A new or incomplete profile must never replace a larger list, even after a new answer.
+      st.board.partial = knownIds().length < st.board.known && mem.pending?.from !== st.board.known;
+      syncKnown();
+      break;
     case 'A':
+      if (f[1] === 'SYNC') ackSync(f);
       if (f[1] === 'KNOWN') { const was = st.board.known; st.board.known = +f[2]; if (+f[2] && was !== +f[2]) addEvent(`Board remembers ${f[2]} police unit${+f[2] === 1 ? '' : 's'} you confirmed`, 'good'); }
       if (f[1] === 'ANT') {
         const was = st.board.ant;
@@ -514,7 +525,7 @@ function handleLine(line) {
       const no = f[1], code = +f[2], name = (code > 4 && MARK_NAMES[code]) || f[3] || MARK_NAMES[code] || 'mark';
       toast(`Saved mark ${no}: ${name}`);
       addEvent(`Mark ${no} saved: ${name}`, 'good');
-      showChips(code, no);
+      showChips(code, no, f[4]);
       break;
     }
     case 'O': toast(`Mark ${f[1]}: ${f.slice(2).join(',')}`); addEvent(`Mark ${f[1]} noted: ${f.slice(2).join(',')}`, 'good'); break;
@@ -607,10 +618,11 @@ function speakAlways(text) {  // link problems are spoken even with Voice off, a
   try { const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch (e) {}
 }
 function quietReason(n) {
+  if (mem.cop[n.id]) return '';
   if (mem.not[n.id]) return 'you said it is not a cop';
-  // Drives 1-4: all 9 real cops had gear switched on under 16 h; 12 of 20 false alarms were on 2-28 days. Police cars get turned off.
+  // Uptime is a heuristic and can be unreliable for some devices.
   const upm = upMinNow(n);
-  if (!mem.cop[n.id] && upm != null && upm >= 2880) return `on for ${upWords(n)}, police gear gets switched off daily`;
+  if (!mem.cop[n.id] && upm != null && upm >= 2880) return `reported uptime ${upWords(n)}`;
   const g = here();
   if (g && mem.lock.some(l => (l.id === n.id || (l.ieh && l.ieh === n.ieh && !vehicleLike(n))) && distM(g, {lat: l.la, lon: l.lo}) < LOCK_M)) return 'known fixed gear at this spot';
   return '';
@@ -646,7 +658,7 @@ function policeAlert(n) {
   }
   if (prev && t - prev < 600000 && lvl <= (n.alertLvl || 0)) return;  // same gear again within 10 min: banner only
   alerted.set(n.id, t); n.alertLvl = lvl; n.dismissed = 0;
-  if (Math.max(fpLevel(n), candLevel(n)) > (n.tier || 0) && n.ch) sendCmd(`FOCUS ${n.ch}`);  // learned match: tell the board to stay on its channel
+  if (fpLevel(n) > (n.tier || 0) && n.ch) sendCmd(`FOCUS ${n.ch}`);  // learned match: tell the board to stay on its channel
   const why = whyWords(n);
   addEvent(`${lvl >= 2 || n.drone ? '' : 'Possible: '}${titleOf(n)}, ${nearOf(n)} (${n.rssi} dBm)${why ? ' · ' + why : ''}`, lvl >= 2 ? 'police' : 'warn');
   if (!keepCur) { const a = $('#alert'); a.style.animation = 'none'; void a.offsetWidth; a.style.animation = ''; }
@@ -671,10 +683,84 @@ function updateAlert() {
 }
 
 // ---------- Bluetooth ----------
-function knownIds() { return Object.keys(mem.cop).filter(id => /^[0-9a-f]{6}$/.test(id)).slice(-64); }
-function syncKnown() {  // the board keeps the list itself, so it can catch these units from faint/damaged signals
-  const ids = knownIds().map(id => { const n = nets.get(id); return n && n.ch ? `${id}:${n.ch}` : id; });  // channel if heard this session (the board also learns it)
-  for (let i = 0; i === 0 || i < ids.length; i += 12) sendCmd(`KNOWN ${i ? 'ADD' : 'SET'} ${ids.slice(i, i + 12).join(' ')}`.trim());
+// Sync only on the board hello or an explicit edit. Never erase from an empty browser profile.
+const supportedChannels = new Set([1,6,11,36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165]);
+const wifiId = id => /^[0-9a-f]{6}$/.test(id);
+function knownIds() {
+  return Object.keys(mem.cop).filter(wifiId).sort((a,b) => mem.cop[a] - mem.cop[b]).slice(-64);
+}
+function cacheChannel(n) {
+  if (!mem.cop[n.id] || !wifiId(n.id) || !supportedChannels.has(n.ch) || mem.channels[n.id] === n.ch) return;
+  mem.channels[n.id] = n.ch;
+  saveMem();
+}
+let transfer = null, token = 0;
+function endSync() {
+  if (transfer) clearTimeout(transfer.timer);
+  transfer = null;
+}
+function syncFailed() {
+  endSync();
+  st.board.sync = 'Sync incomplete';
+  addEvent('List sync was interrupted. Reconnect to retry.', 'warn');
+}
+function sendPart() {
+  const t = transfer;
+  const items = t.entries.slice(t.offset, t.offset + 8);
+  t.next = t.offset + items.length;
+  const line = ['SYNC', t.token, t.offset, t.entries.length, ...items].join(' ');
+  if (line.length > 127 || !sendCmd(line)) return syncFailed();
+  t.timer = setTimeout(() => { if (transfer === t) syncFailed(); }, 5000);
+}
+function ackSync(f) {
+  const t = transfer;
+  if (!t || +f[2] !== t.token) return;
+  if (f[3] === 'ERR' || +f[3] !== t.next || +f[4] !== t.entries.length) return syncFailed();
+  clearTimeout(t.timer);
+  t.offset = t.next;
+  if (t.offset < t.entries.length) return sendPart();
+  st.board.known = t.offset;
+  st.board.sync = 'Synced ' + t.offset;
+  endSync();
+  mem.pending = false;
+  saveMem();
+  addEvent('Board confirmed ' + t.offset + ' saved Wi-Fi IDs.', 'good');
+}
+function syncKnown(edited = false) {
+  if (st.mode === 'demo') return;
+  if (edited && !st.board.partial) {
+    mem.pending = {from: st.board.known || 0};
+    saveMem();
+  }
+  endSync();
+  if (st.mode !== 'live' || !st.rx || !st.board.proto) return;
+  const ids = knownIds();
+  if (st.board.partial) {
+    if (edited && st.board.proto >= 6) {
+      for (let i = 0; i < ids.length; i += 8) sendCmd('KNOWN ADD ' + ids.slice(i,i+8).join(' '));
+    }
+    st.board.sync = 'Board list kept · partial phone memory';
+    return;
+  }
+  if (!ids.length && !mem.pending) {
+    st.board.sync = st.board.known ? 'Board list kept' : 'Synced 0';
+    return;
+  }
+  const entries = ids.map(id => {
+    const ch = mem.channels[id];
+    return supportedChannels.has(ch) ? id + ':' + ch : id;
+  });
+  if (st.board.proto < 7) {
+    // Legacy SET would clear mappings missing from this phone. Defer destructive changes.
+    if (st.board.proto >= 6) {
+      for (let i = 0; i < entries.length; i += 8) sendCmd('KNOWN ADD ' + entries.slice(i,i+8).join(' '));
+    }
+    st.board.sync = 'Update firmware for full sync';
+    return;
+  }
+  transfer = {token: ++token, offset: 0, entries};
+  st.board.sync = 'Syncing…';
+  sendPart();
 }
 function unitWords(n) {  // "Explorer, confirmed 2 days ago"
   const t0 = mem.cop[n.id];
@@ -683,10 +769,11 @@ function unitWords(n) {  // "Explorer, confirmed 2 days ago"
   return `${mem.note[n.id] ? mem.note[n.id] + ', ' : ''}you confirmed it ${d < 1 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'}`;
 }
 function sendCmd(cmd) {
+  if (cmd.startsWith('MARK ')) hideChips();
   if (st.mode === 'demo') { demoCmd(cmd); return true; }
   if (st.mode !== 'live' || !st.rx) return false;
   const d = new TextEncoder().encode(cmd + '\n'), rx = st.rx;
-  st.wq = st.wq.then(() => rx.writeValueWithResponse ? rx.writeValueWithResponse(d) : rx.writeValue(d))
+  st.wq = st.wq.then(() => rx !== st.rx ? undefined : rx.writeValueWithResponse ? rx.writeValueWithResponse(d) : rx.writeValue(d))
     .catch(e => addEvent('Could not send to the board: ' + e.message, 'warn'));
   return true;
 }
@@ -708,6 +795,7 @@ async function connect() {
   wake();
 }
 async function openGatt() {
+  endSync(); st.board = {};
   setMode('connecting');
   const server = await st.device.gatt.connect();
   const svc = await server.getPrimaryService(NUS);
@@ -720,13 +808,13 @@ async function openGatt() {
   setMode('live');
   sendCmd('APP');
   sendCmd('TIME ' + Date.now());
-  syncKnown();
   sendGps(true);
   addEvent('Connected to the board', 'good');
   clearTimeout(linkLostT);
   if (linkLostSaid) { linkLostSaid = false; play('back'); speakAlways('Board back'); }
 }
 function onDisconnected() {
+  endSync(); hideChips();
   st.rx = st.tx = null;
   if (st.userStop) { setMode('off'); addEvent('Disconnected'); return; }
   setMode('reconnecting');
@@ -828,14 +916,16 @@ function addEvent(text, cls) {
   $('#evlist').innerHTML = events.slice(0, 60).map(e =>
     `<li class="${e.cls}"><time>${e.t.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', second: '2-digit'})}</time>${esc(e.text)}</li>`).join('');
 }
-function showChips(code, no) {
+function showChips(code, no, markedId) {
+  hideChips();
   const list = CHIPS[code] || CHIPS[0];
   if (!list.length) return;
   const where = code === 1 || code === 2 || code === 4;
   chipStage(list, `Mark ${no}: what was it? (optional)`, where ? () => chipStage(WHERE, `Mark ${no}: where was it?`) : null, text => {
     sendCmd('NOTE ' + text);
-    const lc = st.lastCop;
-    if (code === 1 && lc && now() - lc.t < 180000 && mem.cop[lc.id]) { mem.note[lc.id] = text.slice(0, 24); saveMem(); addEvent(`Labeled that police unit: ${text}`, 'good'); }
+    if (code === 1 && wifiId(markedId) && mem.cop[markedId]) {
+      mem.note[markedId] = text.slice(0, 24); saveMem(); addEvent('Labeled the answered alert', 'good');
+    }
   });
 }
 function hideChips() { $('#chips').hidden = true; document.body.style.paddingBottom = ''; }
@@ -895,8 +985,8 @@ function memAction(n, what) {
   if (what === 'unown') { delete mem.own[n.id]; n.mine = false; }
   if (what === 'forget') {
     const wasCop = !!mem.cop[n.id];
-    delete mem.not[n.id]; delete mem.cop[n.id]; delete mem.note[n.id];
-    if (wasCop) syncKnown();
+    delete mem.not[n.id]; delete mem.cop[n.id]; delete mem.note[n.id]; delete mem.channels[n.id];
+    if (wasCop) syncKnown(true);
     if (n.ieh) delete mem.fp[n.ieh];
     mem.lock = mem.lock.filter(l => l.id !== n.id); mem.seen = mem.seen.filter(x => x.id !== n.id);
     toast('Forgotten');
@@ -1047,7 +1137,7 @@ function render() {
   $('#spotB').textContent = '📍 ' + (st.spotName || 'Board spot');
   $('#health').textContent = m === 'off' ? '' :
     `Board: listening on channel ${b.ch ?? '–'} · ${b.fps ?? 0} Wi-Fi packets/s · ${(b.dropped || 0) + (b.liveDropped || 0)} lost` +
-    (b.gps != null ? ` · ${b.gps} GPS points saved` : '') + (b.boot ? ` · power-up #${b.boot}` : '') + rangeWords();
+    (b.gps != null ? ` · ${b.gps} GPS points saved` : '') + (b.boot ? ` · firmware v${b.fw} · power-up #${b.boot}` : '') + (b.sync ? ' · ' + b.sync : '') + rangeWords();
   const hi = Math.max(10, ...countHist.map(p => p[1]));
   const span = countHist.length ? Math.max(30000, t - countHist[0][0]) : 30000;  // last 5 min, or since connecting
   setH($('#cntSpark'), 0, countHist.length > 1 ?
@@ -1103,7 +1193,14 @@ function demoRssi(d) {
   if (d.path) return Math.round(d.path(demoTick - d.born));
   return Math.round(Math.min(-35, d.base + 4 * Math.sin((demoTick - d.born) / 3) + (Math.random() * 4 - 2)));
 }
+let realMemory = null, demoEpoch = 0, savedSession;
 function startDemo() {
+  if (st.mode !== 'off' || demoTimer) return;
+  realMemory = mem;
+  mem = {channels:{},pending:false,lock:[],seen:[],not:{},cop:{},own:{},fp:{},ns:{},cand:{},note:{},spots:[]};
+  savedSession = {spotName:st.spotName, iehIds:st.iehIds, ranges:st.ranges, lastBtPolice:st.lastBtPolice, lastWifiFleet:st.lastWifiFleet};
+  Object.assign(st, {spotName:'',iehIds:{},ranges:[],lastBtPolice:0,lastWifiFleet:0});
+  answered.clear(); alertId = null; hideChips();
   audioUnlock();
   nets.clear(); open.clear(); alerted.clear(); countHist.length = 0; $('#list').innerHTML = '';
   demoTick = 0; demoMarks = 0; demoNets = Array.from({length: 18}, () => demoNet());
@@ -1115,7 +1212,9 @@ function startDemo() {
 }
 function stopDemo(quiet) {
   if (!demoTimer) return;
-  clearInterval(demoTimer); demoTimer = null;
+  clearInterval(demoTimer); demoTimer = null; ++demoEpoch;
+  mem = realMemory; realMemory = null; Object.assign(st, savedSession);
+  open.clear(); alerted.clear(); answered.clear(); hideChips();
   nets.clear(); $('#list').innerHTML = ''; st.board = {}; countHist.length = 0; alertId = null;
   if (!quiet) { setMode('off'); addEvent('Demo stopped'); }
 }
@@ -1143,9 +1242,11 @@ function demoStep() {
   render();
 }
 function demoCmd(cmd) {
+  const epoch = demoEpoch;
+  const later = f => setTimeout(() => { if (epoch === demoEpoch && st.mode === 'demo') f(); }, 150);
   const m = cmd.match(/^MARK (\d)/), n = cmd.match(/^NOTE (.*)/);
-  if (m) setTimeout(() => { demoMarks++; handleLine(`M,${demoMarks},${m[1]},${+m[1] < 5 ? MARK_NAMES[+m[1]] : 'mark'}`); }, 150);
-  if (n) setTimeout(() => handleLine(`O,${demoMarks},${n[1]}`), 150);
+  if (m) later(() => { demoMarks++; handleLine(`M,${demoMarks},${m[1]},${MARK_NAMES[+m[1]]},${cmd.match(/alert ([0-9a-f]{6})$/)?.[1] || ''}`); });
+  if (n) later(() => handleLine(`O,${demoMarks},${n[1]}`));
 }
 
 // ---------- wiring ----------
@@ -1161,7 +1262,11 @@ document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
   audioUnlock();
   const code = +b.dataset.m;
   if (!sendCmd(`MARK ${code} dash`)) { toast("Not connected. Press the board's BOOT button instead."); return; }
-  if (code === 1) { learnFromMark(); const pick = copPick(null); if (pick) learnCop(pick); }
+  if (code === 1) {
+    const g = here();
+    if (g) addSpot(g);
+    addEvent('Visual sighting only. No nearby device was labeled.', 'good');
+  }
   b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 350);
 });
 $('#connectBig').onclick = connect;
@@ -1172,30 +1277,18 @@ $('#conn').onclick = () => {
   else if (st.mode === 'live' && confirm('Disconnect from the board?')) { st.userStop = true; st.device.gatt.disconnect(); }
 };
 $('#aClose').onclick = () => { const n = nets.get(alertId); if (n) n.dismissed = now(); $('#alert').hidden = true; alertId = null; };
-function copScore(n) {  // how police-like a box looks: Axon > hidden fleet gear > fleet gear; louder = closer
-  let s = 0;
-  if ((n.known & 0x06) || n.vendor === 6) s += 4; else if (n.vendor || (n.known & 0x19)) s += 2;
-  if (n.flags & 2) s += 3;
-  const up = upMinNow(n);
-  if (up != null && up < 720) s += 1;
-  if (commonIeh(n.ieh)) s -= 5;
-  return s + Math.max(0, Math.min(2, (n.rssi + 90) / 15));
-}
-function copPick(id) {  // "Yes, cop" may be about other gear than the box that alerted: take the most police-like one heard in the last 20 s
-  const t = now();
-  let best = null, bs = -99;
-  for (const n of nets.values()) {
-    if ((t - n.last > 20000 && n.id !== id) || isMine(n) || n.bt || n.drone) continue;  // body cameras and drones are never remembered
-    const s = copScore(n);
-    if (s > bs) { bs = s; best = n; }
-  }
-  return bs >= 5 ? best : null;  // needs hidden + fleet maker, or Axon: an ordinary router is never learned
+function canRemember(n) {
+  return n && wifiId(n.id) && !n.bt && !n.drone && !isMine(n) &&
+    !(n.flags & 1) && !(n.known & 0x60) && n.kind !== 'phone-hotspot' && n.kind !== 'car-hotspot' &&
+    (n.flags != null || n.kind === 'KNOWN-UNIT');
 }
 function learnCop(n) {
-  const fresh = !mem.cop[n.id];
   mem.cop[n.id] = now(); delete mem.not[n.id];
-  st.lastCop = {id: n.id, t: now()};
-  if (fresh && /^[0-9a-f]{6}$/.test(n.id)) { syncKnown(); addEvent(`Remembered this police unit (${titleOf(n)}). The board now catches it from fainter signals.`, 'good'); }
+  mem.lock = mem.lock.filter(l => l.id !== n.id);
+  mem.seen = mem.seen.filter(l => l.id !== n.id);
+  cacheChannel(n);
+  syncKnown(true);
+  addEvent('Saved the Wi-Fi ID on this alert.', 'good');
   if (!n.ieh || commonIeh(n.ieh)) return;
   const fp = mem.fp[n.ieh] || (mem.fp[n.ieh] = {yes: 0, no: 0, t: 0});
   fp.yes++; fp.t = now(); fp.mk = FV_WORDS[n.vendor] || ((n.known & 0x06) ? 'Axon' : '') || fp.mk || '';
@@ -1209,80 +1302,39 @@ function learnCop(n) {
   addEvent(np >= 2 ? `Learned: ${nm} is police (cop answers in ${np} places). It can now alert red on its own.`
     : `Noted: ${nm} was police here. One more cop answer somewhere else and it can alert on its own.`, 'good');
 }
-// Learning from cops the board did not flag: when you say "police", gear heard around that moment that was switched on less
-// than a day ago is noted by model (type-level, never a unit). A model counts only once it turns up near cops in 2+ places at
-// least 500 m apart; then it alerts amber ("possible"). Phones, your own devices, models common on ordinary routers and
-// long-running gear are never noted. Stored: the model hash and the cop's place (like cop spots), nothing else.
-function candOk(n) {
-  const up = upMinNow(n);
-  return !!n.ieh && up != null && up < 1440 && n.kind !== 'phone-hotspot' && !isMine(n) && !commonIeh(n.ieh) && !mem.not[n.id];
-}
-function noteCands(g) {
-  const t = now();
-  let k = 0;
-  for (const n of nets.values()) {
-    if (t - n.last > 30000 || !candOk(n)) continue;
-    const c = mem.cand[n.ieh] || (mem.cand[n.ieh] = {pl: [], t: 0});
-    c.t = t; c.oui = n.oui || c.oui || '';
-    if (!c.pl.some(q => distM(g, {lat: q[0], lon: q[1]}) < 500)) { c.pl.push([r3(g.lat), r3(g.lon)]); c.pl = c.pl.slice(-5); k++; }
-  }
-  const e = Object.entries(mem.cand);
-  if (e.length > 400) mem.cand = Object.fromEntries(e.sort((a, b) => b[1].t - a[1].t).slice(0, 400));
-  return k;
-}
-function candLevel(n) { const c = n.ieh && mem.cand[n.ieh]; return c && c.pl.length >= 2 && candOk(n) ? 1 : 0; }
-function learnFromMark() {  // the Police button: a cop the board may not have flagged
-  const g = here();
-  if (!g) { addEvent('Police saved on the board. No GPS on the phone, so it could not learn the spot or the gear.', 'warn'); return; }
-  addSpot(g);
-  const k = noteCands(g);
-  saveMem();
-  setTimeout(() => { noteCands(g); saveMem(); }, 20000);  // gear heard just after you pressed counts too
-  addEvent(`Saved this cop spot, and noted ${k} recently switched-on gear heard around it. Gear of a model that shows up near cops in 2+ places will start alerting.`, 'good');
-}
-function seenNot(n) {  // "Can't see it": counts a little against its model. A named box on for days, or the same named box twice at
-  // one spot, goes quiet at that spot (fixed gear). Hidden / Axon gear is never silenced this way: it may be a cop you couldn't see.
-  if (n.ieh && mem.fp[n.ieh]) { mem.fp[n.ieh].no += 0.5; mem.fp[n.ieh].t = now(); }
-  const g = here();
-  if (!g || vehicleLike(n)) return;
-  const t = now(), up = upMinNow(n), fixed = n.upMin != null && (up == null || up >= 4320);
-  const prev = (mem.ns[n.id] || []).find(q => distM(g, {lat: q[0], lon: q[1]}) < LOCK_M && t - q[2] > 600000);
-  if (fixed || prev) {
-    lockSpot(n.id, g, fixed ? 'on for days and you could not see it' : 'not seen twice here', n.ieh);
-    delete mem.ns[n.id];
-    addEvent(`Quiet at this spot from now on: ${titleOf(n)} looks like fixed gear`, 'good');
-  } else if (!(up != null && up < 720)) (mem.ns[n.id] = mem.ns[n.id] || []).push([r3(g.lat), r3(g.lon), t]);  // gear switched on recently is never stored
-}
-document.querySelectorAll('[data-ans]').forEach(b => b.onclick = () => {
-  audioUnlock();
-  const id = alertId, code = +b.dataset.ans;
-  if (!id) return;
-  const word = code === 1 ? 'alert' : code === 5 ? 'not cop' : 'unseen';
-  if (!sendCmd(`MARK ${code} ${word} ${id}`.slice(0, 29))) { toast('Not connected.'); return; }
-  answered.add(id);
-  const net = nets.get(id), h = net && net.ieh;
-  if (code === 1) {
-    const pick = copPick(id);
-    if (pick) learnCop(pick);
-    else addEvent('Saved your answer for the PC. Nothing heard looked like police gear, so the phone learned nothing from it.', 'warn');
-    const sp = (pick && pick.pk) || (net && net.pk) || here();
-    if (sp) { addSpot(sp); addEvent('Saved this spot: you get a heads-up when you drive toward it again', 'good'); }
-    const g1 = here();
-    if (g1) noteCands(g1);
-  }
-  if (code !== 1 && h && mem.cand[h] && candLevel(net)) { delete mem.cand[h]; addEvent('Forgot that learned model: it alerted without a cop', 'warn'); }
-  if (code === 5) {
-    const wasCop = !!mem.cop[id];
-    mem.not[id] = now(); delete mem.cop[id]; delete mem.note[id];
-    if (wasCop) syncKnown();
-    if (h && mem.fp[h]) { mem.fp[h].no++; mem.fp[h].t = now(); }
-    const g = here();
-    if (g) lockSpot(id, g, 'you said not a cop', net && !vehicleLike(net) ? h : '');
-  }
-  if (code === 6 && net) seenNot(net);
-  saveMem();
-  $('#aAsk').classList.add('done');
-  addEvent(`Alert answered: ${b.textContent}`, 'good');
+// Only explicit alert answers train a device or model. Preserve old candidate data
+// without promoting coincidental sightings or treating an uncertain answer as a negative.
+document.querySelectorAll('[data-ans]').forEach(b => {
+  let pressed;
+  b.onpointerdown = () => { pressed = alertId; };
+  b.onpointercancel = b.onpointerleave = () => { pressed = null; };
+  b.onclick = () => {
+    audioUnlock();
+    const id = pressed || alertId, code = +b.dataset.ans;
+    pressed = null;
+    if (!id || answered.has(id) || !nets.has(id)) return;
+    const word = code === 1 ? 'alert' : code === 5 ? 'not cop' : 'unseen';
+    if (!sendCmd(`MARK ${code} ${word} ${id}`.slice(0, 29))) { toast('Not connected.'); return; }
+    answered.add(id);
+    const net = nets.get(id), h = net && net.ieh;
+    if (code === 1) {
+      if (canRemember(net)) learnCop(net);
+      else addEvent('Answer logged without saving a persistent Wi-Fi ID.', 'warn');
+      const sp = here() || net.pk;
+      if (sp && !net.drone) addSpot(sp);
+    }
+    if (code === 5 && canRemember(net)) {
+      const wasCop = !!mem.cop[id];
+      mem.not[id] = now(); delete mem.cop[id]; delete mem.note[id]; delete mem.channels[id];
+      if (wasCop) syncKnown(true);
+      if (h && mem.fp[h]) { mem.fp[h].no++; mem.fp[h].t = now(); }
+      const g = here();
+      if (g) lockSpot(id, g, 'you said not a cop', net && !vehicleLike(net) ? h : '');
+    }
+    if (code !== 6) saveMem();
+    if (alertId === id) $('#aAsk').classList.add('done');
+    addEvent(`Alert answered: ${b.textContent}`, 'good');
+  };
 });
 $('#sndB').onclick = () => { st.sound = !st.sound; store.kbSound = st.sound ? '1' : '0'; audioUnlock(); if (st.sound) play('maybe'); render(); };
 function antShow() {
@@ -1307,7 +1359,7 @@ $('#spotB').onclick = () => {
   audioUnlock();
   chipStage(SPOTS, 'Where is the board now? Range numbers are kept per spot.', null, name => {
     if (!sendCmd(`MARK 7 spot ${name}`.slice(0, 29))) { toast('Not connected.'); return; }
-    st.spotName = name; store.kbBoardSpot = name;
+    st.spotName = name; if (st.mode !== 'demo') store.kbBoardSpot = name;
     addEvent(`Board spot: ${name}. Range readings from now on count for this spot.`, 'good');
     render();
   });
@@ -1326,7 +1378,7 @@ if (!navigator.bluetooth) {
   $('#startMsg').innerHTML = "This browser can't use Bluetooth. Install <b>Bluefy</b> (free, App Store) and open this same page in it.";
   $('#connectBig').disabled = true;
 }
-window.kb = {feed: text => text.split('\n').forEach(l => l && handleLine(l.trim())), nets, st, render, mem, snd};  // for testing
+window.kb = {feed: text => text.split('\n').forEach(l => l && handleLine(l.trim())), nets, st, render, get mem() { return mem; }, snd};  // for testing
 setFilter(st.filter);
 addEvent('Page loaded');
 setInterval(render, 1000);
