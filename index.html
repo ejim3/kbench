@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="9.2">
+<meta name="kbench-version" content="9.3">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -1711,7 +1711,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v9.2</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v9.3</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -1868,7 +1868,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v9.2 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v9.3 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
@@ -2771,16 +2771,25 @@ async function connect() {
   showTab('drive');
   wake();
 }
+// 9.3: every Bluetooth step has a time limit. Bluefy can leave a step hanging forever ("Connecting..." for good);
+// on a timeout the link is dropped and the reconnect loop tries again.
+const gattStep = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what + ' took too long')), ms))]);
 async function openGatt() {
   endSync(); st.board = {};
   setMode('connecting');
-  const server = await st.device.gatt.connect();
-  const svc = await server.getPrimaryService(NUS);
-  st.tx = await svc.getCharacteristic(TX_UUID);
-  st.rx = await svc.getCharacteristic(RX_UUID);
-  st.tx.removeEventListener('characteristicvaluechanged', onNotify);
-  st.tx.addEventListener('characteristicvaluechanged', onNotify);
-  await st.tx.startNotifications();
+  try {
+    const server = await gattStep(st.device.gatt.connect(), 12000, 'Connecting');
+    const svc = await gattStep(server.getPrimaryService(NUS), 8000, 'Finding the board service');
+    st.tx = await gattStep(svc.getCharacteristic(TX_UUID), 8000, 'Opening the data channel');
+    st.rx = await gattStep(svc.getCharacteristic(RX_UUID), 8000, 'Opening the command channel');
+    st.tx.removeEventListener('characteristicvaluechanged', onNotify);
+    st.tx.addEventListener('characteristicvaluechanged', onNotify);
+    await gattStep(st.tx.startNotifications(), 8000, 'Starting the data stream');
+  } catch (e) {
+    try { st.device.gatt.disconnect(); } catch (_) {}
+    throw e;
+  }
+  st.kicked = false;
   st.buf = ''; st.wq = Promise.resolve(); st.lastData = now();
   setMode('live');
   rec.begin(now(), 'live');
@@ -2793,6 +2802,7 @@ async function openGatt() {
   if (linkLostSaid) { linkLostSaid = false; play('back'); speakAlways('Board back'); }
 }
 function onDisconnected() {
+  if (st.mode === 'reconnecting' || st.mode === 'connecting') return;  // a retry loop or a connect attempt is already running
   endSync(); hideChips(); stopGps(); cancelLinkTest();
   st.rx = st.tx = null;
   if (st.userStop) { rec.end(now(), 'user'); setMode('off'); addEvent('Disconnected'); return; }
@@ -3891,6 +3901,13 @@ setFilter(st.filter);
 dockSize();
 addEvent('Page loaded');
 setInterval(render, 1000);
+// 9.3: connected but nothing arriving for 15 s: drop the link and let the reconnect loop start it fresh.
+setInterval(() => {
+  if (st.mode !== 'live' || st.kicked || now() - st.lastData < 15000 || !st.device) return;
+  st.kicked = true;
+  addEvent('No data from the board for 15 s, reconnecting', 'warn');
+  try { st.device.gatt.disconnect(); } catch (_) { onDisconnected(); }
+}, 2000);
 if (/[?&]demo\b/.test(location.search)) demoGo();
 </script>
 </body>
