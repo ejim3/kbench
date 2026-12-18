@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="9.1">
+<meta name="kbench-version" content="9.2">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -1711,7 +1711,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v9.1</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v9.2</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -1818,6 +1818,7 @@ body.testing{padding-bottom:24px}
     </div>
     <h2 class="sec-h">Health</h2>
     <div class="hgrid" id="hgrid"></div>
+    <p class="fine" id="probeLine">Probe names matched this drive: 0</p>
     <h2 class="sec-h">Controls</h2>
     <div class="list">
       <div class="lrow"><div class="lt"><b>Alert sound</b><small>Siren for police-style gear, chime for possible</small></div><button id="sndB" class="switch" role="switch" aria-label="Alert sound"></button></div>
@@ -1867,7 +1868,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v9.1 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v9.2 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
@@ -1929,7 +1930,32 @@ const KIND = {
   'bt:MOTOROLA': {cat: 'radio', name: 'Motorola radio gear (Bluetooth)'},
   'DRONE': {cat: 'drone', name: 'Drone (Remote ID)'},
   'KNOWN-UNIT': {cat: 'police', name: 'Known police unit (faint signal)'},
+  'POLICE-NAME': {cat: 'police', name: 'Police-type network name'},
+  'probe': {cat: 'police', name: 'Device asking for a police-type network'},
 };
+// Police / public-safety network names (board firmware 9b uses the same list for known bit 0x0400 and for Q probe lines).
+// prefix: the name starts with it. word: whole word, no letter directly before or after (digits, spaces, - and _ are fine).
+// suppress: names with these are fire / EMS / transit / school gear (or jokes), never flagged. Case is ignored everywhere.
+const POLICE_NAMES = {
+  prefix: ['WatchGuard', '4RE-', '4RE_', 'M500-', 'V300-', 'V700-', 'DigitalAlly', 'Digital Ally', 'Arbitrator', 'PANCAR', 'COBAN', 'Kustom', 'L3-MOBILE', 'L3 Mobile',
+    'SafetyVision', 'ICOP', 'BodyWorn', 'Getac', 'Toughbook', 'Toughpad', 'MP70', 'MP 70', 'MG90', 'MDT-', 'M-RADIOCONFIG', 'CRADLPT', 'MBR1', 'STATE_POL', 'Havis',
+    'Brother PJ', 'PJ-7', 'PJ-8', 'RJ-4', 'Motorola Solutions'],
+  word: ['PD', 'SHERIFF', 'CHP', 'POLICE', 'PATROL', 'SQUAD', 'UNIT', 'MDT', 'MDC', 'MCT', 'CAD', 'FLEET', 'SWAT', 'K9', 'K-9', 'CRUISER', 'INTERCEPTOR', 'PIU', 'PPV',
+    'LAPD', 'LASD', 'OCSD', 'SDPD', 'SFPD', 'OPD', 'SJPD', 'DPS', 'MARSHAL', 'CONSTABLE', 'TROOPER', 'PUBLIC SAFETY', 'PUBSAFE'],
+  suppress: ['FIREBOX', 'SURVEILLANCE VAN', 'FBI', 'NSA', 'FIRE', 'RESCUE', 'AMBULANCE', 'TRANSIT', 'SCHOOL', 'AMTRAK'],
+  suppressWord: ['EMS', 'EMT', 'BUS'],
+};
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const wordRe = w => new RegExp('(^|[^a-z])' + reEsc(w.toLowerCase()) + '(?![a-z])');
+const PN_WORD = POLICE_NAMES.word.map(w => [w, wordRe(w)]), PN_SUPW = POLICE_NAMES.suppressWord.map(wordRe);
+function policeNameHit(name) {  // the matched pattern, or null
+  const s = String(name || '').toLowerCase().trim();
+  if (!s) return null;
+  if (POLICE_NAMES.suppress.some(w => s.includes(w.toLowerCase())) || PN_SUPW.some(re => re.test(s))) return null;
+  for (const p of POLICE_NAMES.prefix) if (s.startsWith(p.toLowerCase())) return p;
+  for (const [w, re] of PN_WORD) if (re.test(s)) return w;
+  return null;
+}
 const CAT = {
   // police / maybe are the status colors; the rest are series colors (replaced by KBStats.CAT_COLORS when the stats engine is present)
   police: {color: '#ff4d5e', label: 'Police-style'}, maybe: {color: '#ffad33', label: 'Possible fleet'}, car: {color: '#c58cff', label: 'Car'}, phone: {color: '#4da3ff', label: 'Phone hotspot'},
@@ -2047,7 +2073,15 @@ function maker(n) {
 // it only counts on gear that looks like vehicle gear, a model that shows up on ordinary routers is dropped, and red needs
 // cop answers in 2+ places. Same model on for days = probably fixed gear: only "possible".
 const vehicleLike = n => !!((n.flags & 2) || (n.known & 0x06));  // hidden name, or an Axon-style name
-const fleetish = n => !!(n.vendor || (n.known & 0x19) || vehicleLike(n));
+const fleetish = n => !!(n.vendor || (n.known & 0x419) || n.policeName || vehicleLike(n));
+// Police-type name (board bit 0x0400, or this app's own check of the name): possible (1); likely (2) when the network is
+// also hidden, uses a company login, or was switched on less than 12 h ago.
+function nameLevel(n) {
+  if (n.probe || !(n.policeName || (n.known & 0x400))) return 0;
+  const up = upMinNow(n), fresh = n.upMin != null && up != null && up < 720;
+  return (n.flags & 2) || (n.akm & 1) || fresh ? 2 : 1;
+}
+const probeRule = n => n.probe && n.pRule ? mem.watch.find(r => r.uid === n.pRule) || null : null;
 function commonIeh(h) { return !!h && ((st.iehIds[h] && st.iehIds[h].size >= 3) || !!(mem.fp[h] && mem.fp[h].common)); }
 function fpInfo(n) { const f = n.ieh && mem.fp[n.ieh]; return f && !f.common && f.yes > f.no ? f : null; }
 function fpLevel(n) {
@@ -2064,6 +2098,7 @@ function together(n) {  // a different kind of police gear (Wi-Fi fleet box vs B
   return !!other && t - other < 30000 && t - n.last < 30000;
 }
 function alertLevel(n) {  // 2 likely police gear, 1 possible, 0 none. A watchlist rule: 2 for police, else 1.
+  if (n.probe) return n.plvl || 0;  // Q line: a device asking for a police-type or watchlist name
   const w = watchOn(n);
   return Math.max(w ? (w.cat === 'police' ? 2 : 1) : 0, baseLevel(n));
 }
@@ -2071,7 +2106,7 @@ function baseLevel(n) {  // board v3 sends a tier; older boards: from the kind
   if (mem.cop[n.id] && (fleetish(n) || n.kind === 'KNOWN-UNIT')) return 2;
   let base = n.tier != null && !isNaN(n.tier) ? n.tier : kindInfo(n.kind).cat === 'police' ? 2 : 0;
   if (base >= 2 && n.flags != null && !vehicleLike(n)) base = 1;  // fleet maker but its name shows: only "possible"
-  const lvl = Math.max(base, fpLevel(n));
+  const lvl = Math.max(base, fpLevel(n), nameLevel(n));
   return lvl === 1 && together(n) ? 2 : lvl;
 }
 function catOf(n) {
@@ -2081,11 +2116,14 @@ function catOf(n) {
 const isMine = n => !!(mem.own[n.id] || n.mine);
 const DRONE_MAKERS = {'1581': 'DJI'};  // CTA-2063 manufacturer codes (first 4 characters of a drone serial)
 function titleOf(n) {
+  if (n.probe) return `Device asking for "${n.name}"`;
   if (n.drone) return `Drone${DRONE_MAKERS[n.dmk] ? ' (' + DRONE_MAKERS[n.dmk] + ')' : ''}, Remote ID`;
   const b = brandName(n.brand);
   if (b && n.kind === 'car-hotspot') return `${b} built-in Wi-Fi`;
   if (b && n.kind === 'phone-hotspot') return `${b} hotspot`;
-  return kindInfo(n.kind).name;
+  const k = kindInfo(n.kind);
+  if (nameLevel(n) && k.cat !== 'police' && k.cat !== 'maybe' && n.kind !== 'phone-hotspot' && n.kind !== 'car-hotspot') return 'Police-type network name';
+  return k.name;
 }
 function droneWords(n) {
   const w = [];
@@ -2097,6 +2135,12 @@ function droneWords(n) {
 }
 function whyWords(n) {
   if (n.drone) return ['broadcasts FAA Remote ID', ...droneWords(n)].join(' · ');
+  if (n.probe) {
+    const r = probeRule(n);
+    return [r ? `on your watchlist: ${r.label}` : '', 'a nearby device is asking for this network by name',
+      n.policeName ? `police-type name "${n.policeName}"` : n.pbits & 0x06 ? 'Axon-style name' : n.pbits ? 'police-type name' : '',
+      n.pfixed ? 'asking device has a fixed address' : 'asking device has a private address'].filter(Boolean).join(' · ');
+  }
   if (n.bt) return (n.tier >= 2 ? 'Bluetooth ID only Axon police gear uses' : 'Axon / TASER Bluetooth ID: could be a TASER, camera or Axon gear')
     + ' · Bluetooth is heard only up close (about 30-100 ft)';
   const w = [], up = upMinNow(n), fp = fpInfo(n), wr = watchOn(n);
@@ -2106,9 +2150,12 @@ function whyWords(n) {
   if (together(n)) w.push('police Bluetooth gear heard at the same time');
   if (fp) w.push(`same fingerprint as ${fp.yes === 1 ? 'a cop' : fp.yes + ' cops'} you marked`);
   if (n.vendor && FV_WORDS[n.vendor]) w.push(`${FV_WORDS[n.vendor]} maker ID`);
-  if (n.known & 0x06) w.push('Axon-style name'); else if (n.known & 0x19) w.push('fleet-style name');
+  if (n.known & 0x06) w.push('Axon-style name');
+  else if (n.policeName) w.push(`police-type name "${n.policeName}"`);
+  else if (n.known & 0x400) w.push('police-type name');
+  else if (n.known & 0x19) w.push('fleet-style name');
   if (n.flags & 2) w.push('hidden name');
-  else if ((n.tier || 0) >= 2 && n.flags != null && !(n.known & 0x06)) w.push(together(n) ? 'name shows' : 'name shows (police boxes hide theirs), so only possible');
+  else if ((n.tier || 0) >= 2 && n.flags != null && !(n.known & 0x06) && nameLevel(n) < 2) w.push(together(n) ? 'name shows' : 'name shows (police boxes hide theirs), so only possible');
   if (n.akm & 1) w.push('company login');
   if (n.upMin != null) w.push(up != null && up < 720 ? `switched on ${upWords(n)} ago` : `on for ${upWords(n)}`);
   return w.join(' · ');
@@ -2209,18 +2256,66 @@ function onInfo(f) {
 }
 // N,id,hex: the network's broadcast name as hex bytes (firmware 9+). Sent once per network per connection; older boards never send it.
 const nameDec = new TextDecoder('utf-8', {fatal: false});
-function onName(f) {
-  const id = f[1], hx = (f[2] || '').trim();
-  if (!wifiId(id) || !/^[0-9a-f]+$/i.test(hx)) return;
+function hexName(hx) {
+  hx = (hx || '').trim();
+  if (!/^[0-9a-f]+$/i.test(hx)) return '';
   const bytes = new Uint8Array(hx.length >> 1);
   for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hx.substr(i * 2, 2), 16);
   const name = nameDec.decode(bytes).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 64);
-  if (!name.trim()) return;
+  return name.trim() ? name : '';
+}
+function onName(f) {
+  const id = f[1];
+  if (!wifiId(id)) return;
+  const name = hexName(f[2]);
+  if (!name) return;
   const n = getNet(id);
   if (n.name === name) return;
   n.name = name;
-  if (n.kind && watchRule(n)) policeAlert(n);  // the name can arrive after the I line: rules by name match now
+  n.policeName = policeNameHit(name);  // app-side check, so older boards (no bit 0x0400) flag these names too
+  if (n.kind && (watchRule(n) || n.policeName)) policeAlert(n);  // the name can arrive after the I line: rules by name match now
   if (!onName.t) onName.t = setTimeout(() => { onName.t = 0; render(); }, 200);
+}
+// Q,hexname,rssi,ch,bits,rule,fixed (firmware 9b): a nearby device asked for a network by name, and the name matched a
+// police pattern (bits) or one of the watch words this app sent (rule = index into them). The board drops all other probes.
+const hexOf = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+function onProbe(f) {
+  const name = hexName(f[1]);
+  if (!name) return;
+  const t = now(), bits = parseInt(f[4], 16) || 0, ri = /^\d+$/.test(f[5] || '') ? +f[5] : -1;
+  const uid = ri >= 0 && st.board.wordUids ? st.board.wordUids[ri] : null;
+  const r = uid ? mem.watch.find(x => x.uid === uid && x.on && x.action === 'watch') : null;
+  if (!bits && !r) return;  // a rule index from an older word list: nothing to show
+  const n = getNet('q:' + name);
+  Object.assign(n, {probe: true, kind: 'probe', name, pbits: bits, pfixed: (f[6] || '').trim() === '1', pRule: r ? r.uid : null,
+    policeName: bits ? policeNameHit(name) : null, plvl: (bits & 0x0406) || (r && r.cat === 'police') ? 2 : 1});
+  if (+f[3]) n.ch = +f[3];
+  if (r) {  // watch hits: at most once per name per 10 min
+    const seen = n.wSeen || (n.wSeen = {});
+    if (!seen[r.uid] || t - seen[r.uid] >= 600000) { seen[r.uid] = t; r.hits = (r.hits || 0) + 1; r.last = t; saveMem(); }
+  }
+  heard(n.id, +f[2]);
+  rec.info(t, n, catOf(n), titleOf(n));
+  policeAlert(n);
+}
+// Watch words for the board's probe filter: enabled watch rules by name (sent whole: the board does a contains match).
+function boardWords() {
+  const enc = new TextEncoder(), out = [];
+  for (const r of mem.watch) {
+    if (!r.on || r.action !== 'watch' || (r.scope !== 'name' && r.scope !== 'contains')) continue;
+    let b = enc.encode(String(r.value || '').trim().toLowerCase());
+    if (b.length > 24) { let i = 24; while (i > 0 && (b[i] & 0xc0) === 0x80) i--; b = b.slice(0, i); }  // cut on a character edge
+    if (b.length >= 3 && out.length < 24) out.push({uid: r.uid, hex: hexOf(b)});
+  }
+  return out;
+}
+function sendNames(force) {  // on connect (force) and whenever the word list changes
+  if (!(st.mode === 'live' && st.rx) && st.mode !== 'demo') return;
+  const words = boardWords(), sig = words.map(w => w.uid + ':' + w.hex).join('|');
+  if (!force && sig === st.board.namesSig) return;
+  st.board.namesSig = sig; st.board.wordUids = words.map(w => w.uid);
+  sendCmd('NAMES-');
+  for (const w of words) sendCmd('NAME+ ' + w.hex);
 }
 // A run belongs to one board boot and start tick. Rows can replay on reconnect.
 const labUI = {state:'', rows:new Map(), pending:0, stamp:0, sync:false};
@@ -2342,6 +2437,7 @@ function handleLine(line) {
       break;
     case 'A':
       if (f[1] === 'SYNC') ackSync(f);
+      if (f[1] === 'NAMES') st.board.names = +f[2] || 0;
       if (f[1] === 'KNOWN') { const was = st.board.known; st.board.known = +f[2]; if (+f[2] && was !== +f[2]) addEvent(`Board remembers ${f[2]} police unit${+f[2] === 1 ? '' : 's'} you confirmed`, 'good'); }
       if (f[1] === 'ANT') {
         const was = st.board.ant;
@@ -2369,6 +2465,7 @@ function handleLine(line) {
     case 'L': for (const e of line.slice(2).split('|')) { const p = e.split(':'); if (p.length === 2) heard(p[0], +p[1]); } break;
     case 'I': onInfo(f); break;
     case 'N': onName(f); break;
+    case 'Q': onProbe(f); break;
     case 'B': {  // B,id,kind,rssi,rssi_max,heard,tier,addr_type: police-type Bluetooth gear (board v5)
       const n = getNet('b' + f[1]);
       n.bt = true; n.kind = 'bt:' + f[2]; n.tier = +f[6] || 0;
@@ -2526,14 +2623,14 @@ function policeAlert(n) {
   if (prev && t - prev < 600000 && lvl <= (n.alertLvl || 0)) return;  // same gear again within 10 min: banner only
   alerted.set(n.id, t); n.alertLvl = lvl; n.dismissed = 0;
   rec.alert(t, n, lvl, '', catOf(n), titleOf(n));
-  const wr = watchOn(n);
+  const wr = watchOn(n) || probeRule(n);
   lastAlarm = {t, title: wr ? 'Watchlist: ' + wr.label : titleOf(n), lvl};
   if (fpLevel(n) > (n.tier || 0) && n.ch) sendCmd(`FOCUS ${n.ch}`);  // learned match: tell the board to stay on its channel
   const why = whyWords(n);
   addEvent(`${lvl >= 2 || n.drone ? '' : 'Possible: '}${titleOf(n)}, ${nearOf(n)} (${n.rssi} dBm)${why ? ' · ' + why : ''}`, lvl >= 2 ? 'police' : 'warn');
   if (!keepCur) attention(n, lvl);
   play(lvl >= 2 ? 'police' : 'maybe');
-  speak(wr ? `Watchlist, ${wr.label}, ${nearWord(n.rssi)}` : n.drone ? `Drone nearby${n.hgt > -1000 ? ', ' + Math.round(n.hgt * 3.281) + ' feet up' : ''}` : n.bt ? (lvl >= 2 ? 'Police body camera, close' : 'Possible Axon gear, close') : mem.cop[n.id] ? `Known police unit${mem.note[n.id] ? ', ' + mem.note[n.id] : ''}, ${nearWord(n.rssi)}` : lvl >= 2 ? `${titleOf(n).replace(/\(.*\)/, '')}, ${nearWord(n.rssi)}` : `Possible fleet gear, ${nearWord(n.rssi)}`);
+  speak(wr ? `Watchlist, ${wr.label}, ${nearWord(n.rssi)}` : n.probe ? `Device asking for ${n.name}, ${nearWord(n.rssi)}` : n.drone ? `Drone nearby${n.hgt > -1000 ? ', ' + Math.round(n.hgt * 3.281) + ' feet up' : ''}` : n.bt ? (lvl >= 2 ? 'Police body camera, close' : 'Possible Axon gear, close') : mem.cop[n.id] ? `Known police unit${mem.note[n.id] ? ', ' + mem.note[n.id] : ''}, ${nearWord(n.rssi)}` : lvl >= 2 ? `${titleOf(n).replace(/\(.*\)/, '')}, ${nearWord(n.rssi)}` : `Possible fleet gear, ${nearWord(n.rssi)}`);
   learnSpot(n);
 }
 function updateAlert() {  // Drive hero: alert state, or all clear / link state when no alert
@@ -2545,10 +2642,10 @@ function updateAlert() {  // Drive hero: alert state, or all clear / link state 
   $('#hero').dataset.s = heroState(n, lvl);
   $('#alert').classList.toggle('maybe', lvl < 2);
   $('#alert').classList.toggle('stale', !live);
-  const wr = watchOn(n);
-  $('#aTag').textContent = wr ? `WATCHLIST: ${wr.label.toUpperCase()}` : n.drone ? 'DRONE NEARBY' : n.bt ? (lvl >= 2 ? 'POLICE BODY CAMERA / AXON GEAR' : 'POSSIBLE AXON / TASER GEAR') : mem.cop[n.id] ? `KNOWN POLICE UNIT${mem.note[n.id] ? ': ' + mem.note[n.id].toUpperCase() : ''}` : lvl >= 2 ? 'POLICE-STYLE GEAR' : 'POSSIBLE FLEET / WORK VEHICLE';
+  const wr = watchOn(n) || probeRule(n);
+  $('#aTag').textContent = wr ? `WATCHLIST: ${wr.label.toUpperCase()}` : n.probe ? `PROBE: ${n.name.toUpperCase()}` : n.drone ? 'DRONE NEARBY' : n.bt ? (lvl >= 2 ? 'POLICE BODY CAMERA / AXON GEAR' : 'POSSIBLE AXON / TASER GEAR') : mem.cop[n.id] ? `KNOWN POLICE UNIT${mem.note[n.id] ? ': ' + mem.note[n.id].toUpperCase() : ''}` : lvl >= 2 ? 'POLICE-STYLE GEAR' : 'POSSIBLE FLEET / WORK VEHICLE';
   $('#aTitle').textContent = titleOf(n);
-  $('#aName').textContent = n.name || '';
+  $('#aName').textContent = n.probe ? '' : n.name || '';
   setH($('#aWhy'), 0, whyWords(n).split(' · ').filter(Boolean).map(w => `<span>${esc(w)}</span>`).join(''));
   const tr = whereNow(n), th = turnHint(n), eff = n.bt ? n.rssi + 10 : n.rssi;  // Bluetooth sends ~10 dB weaker: same scale as nearOf
   $('#aNear').textContent = live ? nearOf(n) : 'was ' + nearOf(n);
@@ -2689,6 +2786,7 @@ async function openGatt() {
   rec.begin(now(), 'live');
   sendCmd('APP');
   sendCmd('TIME ' + Date.now());
+  sendNames(true);  // watch words for the board's probe filter (firmware 9b; older boards ignore them)
   startGps();
   addEvent('Connected to the board', 'good');
   clearTimeout(linkLostT);
@@ -2934,6 +3032,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function heroState(n, lvl) {
   if (n.drone) return 'drone';
   if (n.bt) return lvl >= 2 ? 'bt' : 'bt1';
+  if (n.probe) return probeRule(n) ? 'watch' : lvl >= 2 ? 'police' : 'maybe';
   if (watchOn(n)) return 'watch';
   if (mem.cop[n.id] || n.kind === 'KNOWN-UNIT') return 'known';
   return lvl >= 2 ? 'police' : 'maybe';
@@ -2952,7 +3051,7 @@ function heroClear(t) {
 // Full-attention state for a new alarm: the hero pulses and the screen edge glows for ~5 s, then it stays solid and readable.
 function attention(n, lvl) {
   const hero = $('#hero'), body = document.body;
-  body.dataset.alv = watchOn(n) ? 'w' : lvl >= 2 ? 'r' : n.drone ? 'b' : 'a';
+  body.dataset.alv = watchOn(n) || probeRule(n) ? 'w' : lvl >= 2 ? 'r' : n.drone ? 'b' : 'a';
   hero.classList.remove('att'); body.classList.remove('alarm');
   void hero.offsetWidth;
   hero.classList.add('att'); body.classList.add('alarm');
@@ -3005,11 +3104,12 @@ function updateCard(n, t) {
   el.classList.toggle('open', isOpen);
   const q = s => el.querySelector(s);
   const hid = !n.name && !n.bt && !n.drone && (n.kind === 'hidden' || !!(n.flags & 2));
-  q('.title').textContent = n.name || (hid ? '(hidden name)' : titleOf(n));
+  q('.title').textContent = n.probe ? titleOf(n) : n.name || (hid ? '(hidden name)' : titleOf(n));
   setH(q('.sig'), 0, barsSvg(stale ? -100 : n.rssi, c.color) + `<b>${n.rssi}</b>`);
   q('.near').textContent = stale ? ago(t - n.last) : nearOf(n);
   const mk = maker(n), nameBit = n.kind === 'hidden' || (n.flags & 2) ? 'hidden name' : n.shape ? `name like ${n.shape}` : '';
-  q('.sub').textContent = (n.name || hid ? [titleOf(n), mk] : [mk, nameBit]).filter(Boolean).join(' · ') || c.label;
+  q('.sub').textContent = n.probe ? 'A nearby phone or device is asking for this network' + (n.ch ? ' · heard on ch ' + n.ch : '')
+    : (n.name || hid ? [titleOf(n), mk] : [mk, nameBit]).filter(Boolean).join(' · ') || c.label;
   const pts = n.hist.filter(p => t - p[0] <= 120000);
   setH(q('.mini'), 0, pts.length > 1 && pts[pts.length - 1][0] - pts[0][0] >= 15000 ? `<path d="${sparkPath(pts, t - 120000, 120000, 56, 16, -100, -30)}" transform="translate(0 1)" fill="none" stroke="${c.color}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>` : '');
   const up = upMinNow(n), chips = [];
@@ -3018,7 +3118,10 @@ function updateCard(n, t) {
   if (n.bt) chips.push(['Bluetooth']);
   if (n.drone) { chips.push(['Remote ID']); for (const w of droneWords(n)) chips.push([w, 'hot']); }
   if (n.gen) chips.push([genWords(n.gen)]);
-  if (n.kind && !n.bt && !n.drone) chips.push([secWords(n)]);
+  if (n.kind && !n.bt && !n.drone && !n.probe) chips.push([secWords(n)]);
+  if (n.probe) chips.push([`asking for "${n.name}"`, 'hot']);
+  if (n.policeName) chips.push([`police-type name "${n.policeName}"`, 'hot']);
+  else if (!n.probe && n.known & 0x400) chips.push(['police-type name', 'hot']);
   if (up != null && up < 120) chips.push(['turned on ' + upWords(n) + ' ago', 'hot']);
   if (n.clients) chips.push([`${n.clients >= 8 ? '8+' : n.clients} device${n.clients === 1 ? '' : 's'} talking`]);
   else if (n.sta > 0) chips.push([`${n.sta} connected`]);
@@ -3046,9 +3149,10 @@ function updateCard(n, t) {
       ['Make', brandName(n.brand) ? brandName(n.brand) + ' (from the name)' : ''],
       ['Fleet maker', n.vendor ? `${FV_WORDS[n.vendor] || 'code ' + n.vendor} (from its maker ID)` : ''],
       ['Maker', mk || 'not shared'],
-      ['Network name', n.name ? `<span class="mono">${esc(n.name)}</span>` : hid ? '(hidden name)' : ''],
+      ['Network name', n.name ? `<span class="mono">${esc(n.name)}</span>` + (n.probe ? ' (asked for by a nearby device)' : '') : hid ? '(hidden name)' : ''],
+      ['Police-type name', n.policeName ? `matches “${n.policeName}”` : n.known & 0x400 || n.pbits & 0x400 ? 'the board matched its name or maker' : ''],
       ['Name', n.flags & 2 ? 'Hidden' : n.shape ? `<span class="mono">${esc(n.shape)}</span> (${n.slen} characters; A capital, a small letter, 9 digit)` : ''],
-      ['Address', n.flags & 1 ? 'Private, changes over time (phones, mesh gear)' : n.kind ? 'Fixed (same every day)' : ''],
+      ['Address', n.probe ? (n.pfixed ? 'Asking device: fixed address' : 'Asking device: private address (changes)') : n.flags & 1 ? 'Private, changes over time (phones, mesh gear)' : n.kind ? 'Fixed (same every day)' : ''],
       ['On for', upWords(n)],
       ['Country', n.cc && n.cc !== '--' ? n.cc : ''],
       ['ID', `<span class="mono">${esc(n.id)}</span>`],
@@ -3070,7 +3174,7 @@ function updateCard(n, t) {
       ['Alert level', lvl ? ['', 'Possible fleet / work vehicle', 'Likely fleet / police gear'][lvl] + (why ? ': ' + why : '') : 'No alert'],
       ['Your answer', mem.cop[n.id] ? 'Police · ' + unitWords(n) : mem.not[n.id] ? 'Not a cop' : ''],
       ['Fingerprint', n.ieh ? `<span class="mono">${n.ieh}</span>` + (fp ? ` · your answers for this model: ${fp.yes} cop, ${fp.no} not` : '') : ''],
-      ['Watchlist', wr ? `${wr.action === 'mute' ? 'Muted' : 'Watching'}: ${wr.label} (${W_SCOPES[wr.scope]}, ${W_CATS[wr.cat] || 'Other'})` : ''],
+      ['Watchlist', probeRule(n) ? `Watching: ${probeRule(n).label} (name asked for by a nearby device)` : wr ? `${wr.action === 'mute' ? 'Muted' : 'Watching'}: ${wr.label} (${W_SCOPES[wr.scope]}, ${W_CATS[wr.cat] || 'Other'})` : ''],
       ['Quiet spots', quiet ? `${quiet} place${quiet === 1 ? '' : 's'} where it stays silent` : ''],
     ]],
   ];
@@ -3302,6 +3406,8 @@ function renderBoard(t, all) {
   for (const [sel, on] of [['#sndB', st.sound], ['#voiceB', st.voice]]) { $(sel).classList.toggle('on', on); $(sel).setAttribute('aria-checked', String(on)); }
   $('#spotB').textContent = '📍 ' + (st.spotName || 'Set spot');
   renderWatch(t);
+  const probes = all.filter(n => n.probe).length;
+  $('#probeLine').textContent = `Probe names matched this drive: ${probes}` + (b.names != null ? ` · ${plural(b.names, 'watch word')} on the board` : '');
   // memory
   const ids = Object.keys(mem.cop).sort((a, z) => mem.cop[z] - mem.cop[a]), onBoard = new Set(knownIds());
   $('#copN').textContent = ids.length;
@@ -3469,6 +3575,7 @@ function wsSave() {
   if (isCopRule(r)) addCopRule(r);
   const cur = alertId && nets.get(alertId);
   if (cur && quietReason(cur)) { alertId = null; $('#alert').hidden = true; }  // a new mute clears its banner
+  sendNames();
   addEvent(`Watchlist ${old ? 'rule changed' : r.action === 'mute' ? 'mute added' : 'rule added'}: ${label} (${W_SCOPES[sc]})`, 'good');
   toast(r.action === 'mute' ? `Muted: ${label}` : `Watching: ${label}`);
   render();
@@ -3509,18 +3616,19 @@ $('#watchList').onclick = e => {
   const b = e.target.closest('[data-w]'), r = b && mem.watch.find(x => x.uid === b.dataset.uid);
   if (!r) return;
   if (b.dataset.w === 'edit') { wsForm({rule: r}); return; }
-  if (b.dataset.w === 'toggle') { r.on = !r.on; saveMem(); render(); return; }
+  if (b.dataset.w === 'toggle') { r.on = !r.on; saveMem(); sendNames(); render(); return; }
   if (b.dataset.w === 'del') {
     if (!confirm(`Delete the watchlist rule “${r.label}”?`)) return;
     mem.watch = mem.watch.filter(x => x !== r);
     saveMem();
+    sendNames();
     if (isCopRule(r)) dropCopRule(r.value);
     render();
   }
 };
 
 // ---------- demo (fake data, same code path as the board) ----------
-let demoTimer = null, demoTick = 0, demoMarks = 0, demoNets = [];
+let demoTimer = null, demoTick = 0, demoMarks = 0, demoNets = [], demoWords = [];
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const hex = n => Array.from({length: n}, () => Math.floor(Math.random() * 16).toString(16)).join('');
 function demoNet(kind, extra) {
@@ -3555,7 +3663,7 @@ function startDemo() {
   answered.clear(); alertId = null; hideChips();
   audioUnlock();
   nets.clear(); open.clear(); alerted.clear(); countHist.length = 0; $('#list').innerHTML = '';
-  demoTick = 0; demoMarks = 0; demoNets = Array.from({length: 18}, () => demoNet());
+  demoTick = 0; demoMarks = 0; demoWords = []; demoNets = Array.from({length: 18}, () => demoNet());
   st.board = {fw: 'demo', boot: 'demo', proto: 4}; lastAlarm = null;
   setMode('demo');
   rec.begin(now(), 'demo');
@@ -3580,6 +3688,8 @@ function demoStep() {
   if (demoTick === 40) demoNets.push(demoNet('VEHICLE-LIKE', {ch: 6, shape: '', up: 23, flags: 0x76, akm: '81', tier: 1, f2: 0x0001, clients: 2,
     life: 30, path: s => -90 + s * 0.5}));
   if (demoTick === 100) demoNets.push(demoNet('hidden', {ch: 1, shape: '', up: 35, flags: 0x76, ieh: 'c0ffee01', life: 40, path: s => -94 + s * 0.4}));
+  if (demoTick === 130) demoNets.push(demoNet('wifi', {name: 'WatchGuard-4RE', ch: 11, w1: '', w2: '', shape: 'AaaaaAaaaa-9AA', up: 25, flags: 0x7c, known: 0x0400,
+    tier: 1, f2: 0, sta: -1, clients: 1, life: 45, path: s => -90 + s * 0.7}));
   if (demoTick === 75) demoNets.push(demoNet('AXON-BODYCAM', {ch: 149, shape: 'AA9-AAAA9999', up: 300, flags: 0x7c, known: 4, tier: 2, life: 40, path: s => -88 + s * 0.6}));
   demoNets = demoNets.filter(d => demoTick - d.born < d.life);
   while (demoNets.length < 14 + Math.round(6 * Math.sin(demoTick / 20))) demoNets.push(demoNet());
@@ -3594,13 +3704,17 @@ function demoStep() {
       `${d.tier},${d.vendor},${d.f2.toString(16).padStart(4, '0')},${d.sta},${d.util},${d.txp},${d.nss},${d.clients},${d.data},${d.ci.toString(16).padStart(2, '0')},${d.brand},${d.ieh},${d.shape}`);
     if (d.name) lines.push(`N,${d.id},${[...new TextEncoder().encode(d.name)].map(b => b.toString(16).padStart(2, '0')).join('')}`);  // firmware 9: the network name
   }
+  if (demoTick % 200 === 55) lines.push(`Q,${hexOf(new TextEncoder().encode('PD-FLEET'))},${-78 + Math.floor(Math.random() * 10)},6,0400,-1,0`);  // a device asking for "PD-FLEET"
+  if (demoTick % 200 === 160 && demoWords.length) lines.push(`Q,${demoWords[0]},-74,1,0000,0,0`);  // your first watch word, asked for
   lines.forEach(handleLine);
   render();
 }
 function demoCmd(cmd) {
   const epoch = demoEpoch;
   const later = f => setTimeout(() => { if (epoch === demoEpoch && st.mode === 'demo') f(); }, 150);
-  const m = cmd.match(/^MARK (\d)/), n = cmd.match(/^NOTE (.*)/);
+  const m = cmd.match(/^MARK (\d)/), n = cmd.match(/^NOTE (.*)/), w = cmd.match(/^NAME\+ ([0-9a-f]+)$/);
+  if (cmd === 'NAMES-') { demoWords = []; later(() => handleLine('A,NAMES,0')); }
+  if (w) { demoWords.push(w[1]); const c = demoWords.length; later(() => handleLine('A,NAMES,' + c)); }
   if (m) later(() => { demoMarks++; handleLine(`M,${demoMarks},${m[1]},${MARK_NAMES[+m[1]]},${cmd.match(/alert ([0-9a-f]{6})$/)?.[1] || ''}`); });
   if (n) later(() => handleLine(`O,${demoMarks},${n[1]}`));
 }
@@ -3675,7 +3789,8 @@ document.querySelectorAll('[data-ans]').forEach(b => {
     pressed = null;
     if (!id || answered.has(id) || !nets.has(id)) return;
     const word = code === 1 ? 'alert' : code === 5 ? 'not cop' : 'unseen';
-    if (!sendCmd(`MARK ${code} ${word} ${id}`.slice(0, 29))) { toast('Not connected.'); return; }
+    const sid = id.startsWith('q:') ? 'q:' + id.slice(2).replace(/[^\w:.-]/g, '_') : id;  // probe names can hold spaces
+    if (!sendCmd(`MARK ${code} ${word} ${sid}`.slice(0, 29))) { toast('Not connected.'); return; }
     answered.add(id);
     rec.answer(now(), nets.get(id), code);
     const net = nets.get(id), h = net && net.ieh;
