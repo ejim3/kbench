@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="9.4">
+<meta name="kbench-version" content="10.0">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -236,6 +236,7 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere;min-width:0}
 .switch::before{content:'';position:absolute;inset:-8px}
 .switch::after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 2px 6px rgba(0,0,0,.35)}
 .switch.on{background:var(--good)}.switch.on::after{transform:translateX(20px)}
+.switch:disabled{opacity:.5}
 #rangeLab{padding:0;overflow:hidden}
 #rangeLab summary,#events summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:58px;padding:0 16px;font-size:17px;font-weight:700;cursor:pointer}
 #rangeLab summary::-webkit-details-marker,#events summary::-webkit-details-marker{display:none}
@@ -274,6 +275,26 @@ body[data-alv=w] #edge{--ec:#d65ad1;--ec2:rgba(214,90,209,.45)}
 #aName{font-size:18px;font-weight:700;line-height:1.2;margin:-8px 0 14px;color:rgba(255,255,255,.88);overflow-wrap:anywhere}
 #aName:empty{display:none}
 .chip.watch{background:#3a1238;color:#f0a6ec;border-color:#6a2266}
+.chip.fleet{background:#1d2431;color:#d7dee8;border-color:#334055}
+/* ---------- v10: drive log, firmware update, storage ---------- */
+.mchip.warn{color:var(--maybe);border-color:rgba(255,173,51,.45)}
+.ht.warn .bar i{background:var(--maybe)}
+#xBox .xb{display:grid;grid-template-columns:1fr;gap:8px;padding:4px 16px 14px}
+#xBox .xb .btn{width:100%}
+#xBox label.btn{cursor:pointer}
+#xBox .btn.off{opacity:.5;pointer-events:none}
+#otaFile{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+#xNeed{margin:0;padding:12px 16px 0;color:var(--maybe);font-size:14px;font-weight:650}
+#xProg{padding:6px 16px 14px}
+#xProg .xp-top{display:flex;align-items:baseline;gap:10px;font-variant-numeric:tabular-nums}
+#xProg .xp-top b{flex:1;min-width:0;overflow-wrap:anywhere}
+#xProg progress{width:100%;height:10px;accent-color:var(--good);margin:8px 0 4px}
+#xProg small{display:block;color:var(--muted);font-size:13px;margin-bottom:8px;font-variant-numeric:tabular-nums}
+#xMsg{padding:0 16px 12px;font-size:14px;color:#b2c3d3;overflow-wrap:anywhere}
+#xMsg:empty{display:none}
+#xMsg.bad{color:var(--police)}#xMsg.good{color:var(--good)}
+#xMsg a{color:var(--info);font-weight:700}
+#pullList .lrow .btn{flex:none}
 .memrow .btn{min-height:48px}
 .wbtns{display:grid;grid-template-columns:1fr;gap:8px;padding:2px 16px 14px}
 .wrule{padding:12px 16px;border-top:1px solid var(--line)}
@@ -1711,7 +1732,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v9.3</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v10.0</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -1820,8 +1841,29 @@ body.testing{padding-bottom:24px}
     <h2 class="sec-h">Health</h2>
     <div class="hgrid" id="hgrid"></div>
     <p class="fine" id="probeLine">Probe names matched this drive: 0</p>
+    <h2 class="sec-h">Drive log &amp; firmware</h2>
+    <div class="list" id="xBox">
+      <div class="lrow"><div class="lt"><b>Board storage <span id="xPctS">–</span></b><small id="xStore">Save the drive to this phone, then erase the board to free space. Nothing is uploaded.</small></div></div>
+      <p id="xNeed" hidden>Needs board firmware 10 (plug into the PC once)</p>
+      <div class="xb">
+        <button id="pullB" class="btn primary">Save drive log</button>
+        <label id="otaL" class="btn" for="otaFile">Update board firmware</label>
+        <input type="file" id="otaFile" accept=".bin,application/octet-stream" tabindex="-1">
+      </div>
+      <div id="xProg" hidden>
+        <div class="xp-top"><b id="xWhat"></b><span id="xPct"></span></div>
+        <progress id="xBar" max="100" value="0"></progress>
+        <small id="xRate"></small>
+        <button id="xCancel" class="btn block">Cancel</button>
+      </div>
+      <div id="xMsg" role="status" aria-live="polite"></div>
+      <div class="xb" id="eraseRow" hidden><button id="eraseB" class="btn danger">Erase board (only after you saved the file)</button></div>
+      <div class="lhead">Saved drive logs on this phone · <span id="pullN">0</span></div>
+      <div id="pullList"><div class="empty-s">None yet. The last 3 saves are kept here.</div></div>
+    </div>
     <h2 class="sec-h">Controls</h2>
     <div class="list">
+      <div class="lrow" id="bleRow"><div class="lt"><b>Body-cam Bluetooth scan</b><small id="bleSub">The board listens for Axon body cams and drones</small></div><button id="bleB" class="switch" role="switch" aria-label="Body-cam Bluetooth scan"></button></div>
       <div class="lrow"><div class="lt"><b>Alert sound</b><small>Siren for police-style gear, chime for possible</small></div><button id="sndB" class="switch" role="switch" aria-label="Alert sound"></button></div>
       <div class="lrow"><div class="lt"><b>Voice</b><small>Speaks what it heard and how close</small></div><button id="voiceB" class="switch" role="switch" aria-label="Voice"></button></div>
       <div class="lrow"><div class="lt"><b>Test sound &amp; board link</b><small>Plays the siren and pings the board</small></div><button id="testB" class="btn small">🔊 Test</button></div>
@@ -1869,7 +1911,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v9.3 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v10.0 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
@@ -2049,7 +2091,7 @@ function upMinNow(n) { return n.upMin == null || n.upMin >= 65535 ? null : n.upM
 function upWords(n) {
   if (n.upMin == null) return '';
   const m = upMinNow(n);
-  if (m == null) return 'more than 45 days';
+  if (m == null) return 'not reported (or 45+ days)';
   return m < 60 ? m + ' min' : m < 2880 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' days';
 }
 function secWords(n) {
@@ -2104,10 +2146,33 @@ function alertLevel(n) {  // 2 likely police gear, 1 possible, 0 none. A watchli
   const w = watchOn(n);
   return Math.max(w ? (w.cat === 'police' ? 2 : 1) : 0, baseLevel(n));
 }
+// v10 (drives 1-6): all 11 confirmed police boxes were fleet-maker gear with a HIDDEN name (or company login) that reported its
+// switched-on time; every fleet false alarm had a visible name or an unknown on-time (65535). Fleet maker = maker ID prefix,
+// a default fleet name (Cradlepoint / Sierra / car-number) or an Axon name. The app applies this to older boards too.
+const FLEET_KINDS = new Set(['AXON-BODYCAM', 'AXON', 'CAR#-5G', 'CRADLEPOINT', 'SIERRA', 'PEPLINK', 'INSEEGO', 'DIGI', 'GETAC', 'WATCHGUARD', 'DIGITALALLY', 'COBAN', 'UTILITY', 'KUSTOM']);
+const fleetMaker = n => !!n && !n.bt && !n.drone && !n.probe && !n.adv && !!(n.vendor || (n.known & 0x011f) || FLEET_KINDS.has(n.kind));
+const upKnown = n => n.upMin != null && !isNaN(n.upMin) && n.upMin < 65535;
+const hiddenBox = n => !!((n.flags & 2) || (n.akm & 1));  // hidden name, or a company (802.1X) login
+function fleetLevel(n) {  // null: not a fleet box, or no details yet (keep the board's tier)
+  if (n.flags == null || !fleetMaker(n)) return null;
+  if (n.known & 0x06) return 2;  // Axon / Axon body camera name: red as before
+  if (hiddenBox(n)) return upKnown(n) ? 2 : 1;  // 2+ days on: quietReason keeps it silent
+  return n.policeName || (n.known & 0x400) ? 2 : 0;  // the name shows: quiet, unless it is a police-type name
+}
+const quietFleet = n => fleetLevel(n) === 0 && !alertLevel(n);  // listed in Nearby with its maker, no sound, no banner
+function makerWord(n) {
+  if (n.vendor && FV_WORDS[n.vendor]) return FV_WORDS[n.vendor];
+  const k = String(n.kind || '');
+  return k.startsWith('AXON') || (n.known & 0x06) ? 'Axon' : k === 'CRADLEPOINT' || (n.known & 0x08) ? 'Cradlepoint' : k === 'SIERRA' || (n.known & 0x10) ? 'Sierra Wireless' : k === 'CAR#-5G' ? 'Car-number name' : 'Fleet maker';
+}
 function baseLevel(n) {  // board v3 sends a tier; older boards: from the kind
   if (mem.cop[n.id] && (fleetish(n) || n.kind === 'KNOWN-UNIT')) return 2;
   let base = n.tier != null && !isNaN(n.tier) ? n.tier : kindInfo(n.kind).cat === 'police' ? 2 : 0;
-  if (base >= 2 && n.flags != null && !vehicleLike(n)) base = 1;  // fleet maker but its name shows: only "possible"
+  if (base >= 1 && n.flags != null) {
+    const fl = fleetLevel(n);
+    if (fl != null) base = Math.min(base, fl);  // fleet box: red only when hidden with a known on-time, quiet when its name shows
+    else if (base >= 2 && !vehicleLike(n)) base = 1;  // other gear whose name shows: only "possible"
+  }
   const lvl = Math.max(base, fpLevel(n), nameLevel(n));
   return lvl === 1 && together(n) ? 2 : lvl;
 }
@@ -2157,10 +2222,14 @@ function whyWords(n) {
   else if (n.policeName) w.push(`police-type name "${n.policeName}"`);
   else if (n.known & 0x400) w.push('police-type name');
   else if (n.known & 0x19) w.push('fleet-style name');
+  const fl = fleetLevel(n), g = carOf(n);
+  if (g && g.ids.size >= 2) w.unshift(`${g.ids.size} radios in one car (same switched-on time)`);
   if (n.flags & 2) w.push('hidden name');
-  else if ((n.tier || 0) >= 2 && n.flags != null && !(n.known & 0x06) && nameLevel(n) < 2) w.push(together(n) ? 'name shows' : 'name shows (police boxes hide theirs), so only possible');
+  else if (fl === 0) w.push('name shows (police boxes hide theirs): no alert');
+  else if (fl == null && (n.tier || 0) >= 2 && n.flags != null && !(n.known & 0x06) && nameLevel(n) < 2) w.push(together(n) ? 'name shows' : 'name shows (police boxes hide theirs), so only possible');
   if (n.akm & 1) w.push('company login');
-  if (n.upMin != null) w.push(up != null && up < 720 ? `switched on ${upWords(n)} ago` : `on for ${upWords(n)}`);
+  if (n.upMin != null) w.push(!upKnown(n) ? (fl === 1 && !together(n) ? 'on-time not reported, so only possible' : 'on-time not reported')
+    : up != null && up < 720 ? `switched on ${upWords(n)} ago` : `on for ${upWords(n)}`);
   return w.join(' · ');
 }
 function trend(n) {
@@ -2428,6 +2497,11 @@ function handleLine(line) {
     case 'X': case 'R': rangeLine(f); break;
     case 'H':
       st.board.fw = f[2]; st.board.boot = f[3]; st.board.proto = +f[5] || 2;
+      if (st.mode === 'live') { try { store.kbFw = String(f[2]); } catch (_) {} }  // rescue mode needs it before the next hello
+      if (st.otaDone && st.mode === 'live') {
+        const msg = `Board updated: it now runs firmware v${f[2]}.`;
+        st.otaDone = null; addEvent(msg, 'good'); toast(msg); xMsg(msg, 'good');
+      }
       st.board.ant = f[6] || ''; antShow();
       st.board.known = +f[7] || 0;
       // A new or incomplete profile must never replace a larger list, even after a new answer.
@@ -2447,6 +2521,13 @@ function handleLine(line) {
         st.board.ant = f[2]; antShow();
         if (was && was !== f[2]) addEvent(`Board switched to the ${f[2] === 'EXT' ? 'plug-in' : 'built-in'} antenna`, 'good');
       }
+      if (f[1] === 'BLE' && /^\d+$/.test(f[2] || '')) {
+        st.board.bleDuty = +f[2];
+        addEvent(`Board body-cam Bluetooth scan ${+f[2] ? 'on (' + f[2] + '%)' : 'off'}`, 'good');
+        render();
+      }
+      if (f[1] === 'OTA') otaLine(f);
+      lineWaiters(f);  // replies a drive-log save, firmware update or erase is waiting for
       break;
     case 'P':
       if (linkTest && Number.isFinite(+f[1])) {
@@ -2463,6 +2544,7 @@ function handleLine(line) {
       countHist.push([t, b.inRange]);
       while (countHist.length && t - countHist[0][0] > 300000) countHist.shift();
       rec.stat(t, {inRange: b.inRange, a24: b.a24, a5: b.a5, fps: b.fps, dropped: b.dropped, liveDropped: b.liveDropped, ch: b.ch, bleDuty: b.bleDuty, logPct: b.logPct});
+      storageWarn(b.logPct);
       break;
     }
     case 'L': for (const e of line.slice(2).split('|')) { const p = e.split(':'); if (p.length === 2) heard(p[0], +p[1]); } break;
@@ -2575,12 +2657,57 @@ function play(name, force) {
   try { s.a.muted = false; s.a.currentTime = 0; const pr = s.a.play(); if (pr) pr.catch(() => playBuf(s)); } catch (e) { playBuf(s); }
 }
 function speak(text) {
-  if (!st.voice || !('speechSynthesis' in window)) return;
+  if (!st.voice) return;
+  st.said = text;
+  if (!('speechSynthesis' in window)) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; u.volume = 1; speechSynthesis.speak(u); } catch (e) {}
 }
 function speakAlways(text) {  // link problems are spoken even with Voice off, as long as Sound is on
-  if (!st.sound || !('speechSynthesis' in window)) return;
+  if (!st.sound) return;
+  st.said = text;
+  if (!('speechSynthesis' in window)) return;
   try { const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch (e) {}
+}
+// ----- one police car, several radios (v10) -----
+// Radios in one police car report the same switched-on time (drive data: 34/35, 110/111, 1670/1671 min). Alerting fleet boxes
+// heard within 60 s of each other whose known on-times differ by 2 min or less are one car: one alarm, one voice line, one card.
+// This drive only, in memory: nothing about a car is stored.
+const cars = new Map();  // key (first radio's id) -> {key, ids: Set, alarmT, lvl, said}
+const carBox = n => !!n && wifiId(n.id) && fleetMaker(n) && n.flags != null && upKnown(n);
+const carOf = n => (n && n.car && cars.get(n.car)) || null;
+function carJoin(n) {
+  if (!carBox(n)) return null;
+  const have = carOf(n);
+  if (have) return have;
+  const up = upMinNow(n);
+  let g = null;
+  for (const o of nets.values()) {
+    if (o === n || !o.car || !(o.alertLvl > 0) || !carBox(o) || isMine(o) || Math.abs(n.last - o.last) > 60000) continue;
+    if (Math.abs(upMinNow(o) - up) <= 2 && !quietReason(o) && (g = carOf(o))) break;
+  }
+  if (!g) { g = {key: n.id, ids: new Set(), alarmT: 0, lvl: 0, said: 0}; cars.set(n.id, g); }
+  g.ids.add(n.id); n.car = g.key;
+  return g;
+}
+function carRadios(t) {  // radios of police cars (alerting radio groups) heard in the last 60 s
+  return [...nets.values()].filter(n => n.car && n.alertLvl > 0 && t - n.last <= 60000 && cars.has(n.car) && !isMine(n) && !quietReason(n));
+}
+const loudest = ms => ms.reduce((a, m) => !a || m.rssi > a.rssi ? m : a, null);
+function carLine(g) {  // "Police car, 2 radios, close" / "2 police cars, nearest close"
+  const t = now(), all = carRadios(t), k = new Set(all.map(n => n.car)).size;
+  if (k >= 2) return `${k} police cars, nearest ${nearWord(loudest(all).rssi)}`;
+  const best = loudest([...g.ids].map(id => nets.get(id)).filter(Boolean)), near = best ? nearWord(best.rssi) : '';
+  if (g.ids.size < 2 && g.single) return g.single;  // one radio: the usual line
+  return `${g.lvl >= 2 ? 'Police car' : 'Possible police car'}${g.ids.size >= 2 ? ', ' + g.ids.size + ' radios' : ''}, ${near}`;
+}
+function carSay(g, wait) {  // the first radio waits 1.2 s so the other radios of the same car are in one spoken line
+  clearTimeout(g.timer);
+  const epoch = demoEpoch;
+  g.timer = setTimeout(() => {
+    g.timer = 0;
+    if (epoch !== demoEpoch || cars.get(g.key) !== g || g.said >= g.ids.size) return;
+    g.said = g.ids.size; speak(carLine(g));
+  }, wait || 0);
 }
 function quietReason(n) {
   if (mem.cop[n.id]) return '';
@@ -2615,6 +2742,17 @@ function policeAlert(n) {
     if (!prev || t - prev > 600000) { alerted.set(n.id, t); addEvent(`${titleOf(n)}: no alarm (${quiet})`, 'warn'); rec.alert(t, n, lvl, quiet, catOf(n), titleOf(n)); }
     return;
   }
+  const g = carJoin(n);
+  if (g && g.lead !== n.id && g.alarmT && t - g.alarmT < 600000 && lvl <= g.lvl) {  // another radio of a car that already alarmed
+    if (!prev || t - prev > 600000) {
+      alerted.set(n.id, t); n.alertLvl = lvl; n.dismissed = 0;
+      rec.alert(t, n, lvl, 'another radio of the same police car', catOf(n), titleOf(n));
+      addEvent(`Police car, ${g.ids.size} radios: ${titleOf(n)} has the same switched-on time (${nearOf(n)}, ${n.rssi} dBm)`, lvl >= 2 ? 'police' : 'warn');
+      carSay(g);
+    }
+    updateAlert();
+    return;
+  }
   const cur = alertId && alertId !== n.id && nets.get(alertId);
   const keepCur = cur && alertLevel(cur) > lvl && t - cur.last < 30000;  // don't swap a red banner for an amber one
   if (!keepCur && !(n.dismissed && t - n.dismissed < 600000 && lvl <= (n.alertLvl || 0))) {
@@ -2623,6 +2761,7 @@ function policeAlert(n) {
     $('#alert').hidden = false;
     updateAlert();
   }
+  if (g && !g.alarmT && prev && n.alertLvl > 0) { g.lead = n.id; g.alarmT = prev; g.lvl = n.alertLvl; g.said = 1; }  // alarmed before its details came (F line)
   if (prev && t - prev < 600000 && lvl <= (n.alertLvl || 0)) return;  // same gear again within 10 min: banner only
   alerted.set(n.id, t); n.alertLvl = lvl; n.dismissed = 0;
   rec.alert(t, n, lvl, '', catOf(n), titleOf(n));
@@ -2633,20 +2772,31 @@ function policeAlert(n) {
   addEvent(`${lvl >= 2 || n.drone ? '' : 'Possible: '}${titleOf(n)}, ${nearOf(n)} (${n.rssi} dBm)${why ? ' · ' + why : ''}`, lvl >= 2 ? 'police' : 'warn');
   if (!keepCur) attention(n, lvl);
   play(lvl >= 2 ? 'police' : 'maybe');
-  speak(n.adv ? `${n.name} nearby` : wr ? `Watchlist, ${wr.label}, ${nearWord(n.rssi)}` : n.probe ? `Device asking for ${n.name}, ${nearWord(n.rssi)}` : n.drone ? `Drone nearby${n.hgt > -1000 ? ', ' + Math.round(n.hgt * 3.281) + ' feet up' : ''}` : n.bt ? (lvl >= 2 ? 'Police body camera, close' : 'Possible Axon gear, close') : mem.cop[n.id] ? `Known police unit${mem.note[n.id] ? ', ' + mem.note[n.id] : ''}, ${nearWord(n.rssi)}` : lvl >= 2 ? `${titleOf(n).replace(/\(.*\)/, '')}, ${nearWord(n.rssi)}` : `Possible fleet gear, ${nearWord(n.rssi)}`);
+  const line = n.adv ? `${n.name} nearby` : wr ? `Watchlist, ${wr.label}, ${nearWord(n.rssi)}` : n.probe ? `Device asking for ${n.name}, ${nearWord(n.rssi)}` : n.drone ? `Drone nearby${n.hgt > -1000 ? ', ' + Math.round(n.hgt * 3.281) + ' feet up' : ''}` : n.bt ? (lvl >= 2 ? 'Police body camera, close' : 'Possible Axon gear, close') : mem.cop[n.id] ? `Known police unit${mem.note[n.id] ? ', ' + mem.note[n.id] : ''}, ${nearWord(n.rssi)}` : lvl >= 2 ? `${titleOf(n).replace(/\(.*\)/, '')}, ${nearWord(n.rssi)}` : `Possible fleet gear, ${nearWord(n.rssi)}`;
+  if (g) {  // a fleet box with a known on-time: one line per car (the other radios usually arrive within a second)
+    g.lead = n.id; g.alarmT = t; g.lvl = Math.max(g.lvl, lvl); g.said = 0; g.single = line;
+    if (wr || mem.cop[n.id]) { g.said = 1; speak(line); } else carSay(g, 1200);
+  } else speak(line);
   learnSpot(n);
 }
 function updateAlert() {  // Drive hero: alert state, or all clear / link state when no alert
-  const n = alertId && nets.get(alertId), t = now();
+  let n = alertId && nets.get(alertId);
+  const t = now();
   if (!n) { $('#alert').hidden = true; heroClear(t); return; }
+  const g = carOf(n);
+  if (g && g.ids.size >= 2) {  // one police car: show whichever of its radios was heard last
+    const fresh = [...g.ids].map(id => nets.get(id)).filter(m => m && m.alertLvl > 0).reduce((a, m) => !a || m.last > a.last ? m : a, null);
+    if (fresh && fresh !== n && fresh.last - n.last > 4000) { n = fresh; alertId = n.id; $('#aAsk').classList.toggle('done', answered.has(n.id)); }
+  }
   if (t - n.last > 90000) { $('#alert').hidden = true; alertId = null; heroClear(t); return; }
   const lvl = alertLevel(n), live = t - n.last <= 4000, since = t - n.last;
   $('#clear').hidden = true;
   $('#hero').dataset.s = heroState(n, lvl);
   $('#alert').classList.toggle('maybe', lvl < 2);
   $('#alert').classList.toggle('stale', !live);
-  const wr = watchOn(n) || probeRule(n);
-  $('#aTag').textContent = n.adv ? `BROADCAST: ${n.name.toUpperCase()}` : wr ? `WATCHLIST: ${wr.label.toUpperCase()}` : n.probe ? `PROBE: ${n.name.toUpperCase()}` : n.drone ? 'DRONE NEARBY' : n.bt ? (lvl >= 2 ? 'POLICE BODY CAMERA / AXON GEAR' : 'POSSIBLE AXON / TASER GEAR') : mem.cop[n.id] ? `KNOWN POLICE UNIT${mem.note[n.id] ? ': ' + mem.note[n.id].toUpperCase() : ''}` : lvl >= 2 ? 'POLICE-STYLE GEAR' : 'POSSIBLE FLEET / WORK VEHICLE';
+  const wr = watchOn(n) || probeRule(n), radios = g && !wr && !mem.cop[n.id] && g.ids.size >= 2 ? g.ids.size : 0;
+  $('#aTag').textContent = n.adv ? `BROADCAST: ${n.name.toUpperCase()}` : wr ? `WATCHLIST: ${wr.label.toUpperCase()}` : n.probe ? `PROBE: ${n.name.toUpperCase()}` : n.drone ? 'DRONE NEARBY' : n.bt ? (lvl >= 2 ? 'POLICE BODY CAMERA / AXON GEAR' : 'POSSIBLE AXON / TASER GEAR') : mem.cop[n.id] ? `KNOWN POLICE UNIT${mem.note[n.id] ? ': ' + mem.note[n.id].toUpperCase() : ''}` :
+    radios ? `${lvl >= 2 ? 'POLICE CAR' : 'POSSIBLE POLICE CAR'} · ${radios} RADIOS` : lvl >= 2 ? 'POLICE-STYLE GEAR' : 'POSSIBLE FLEET / WORK VEHICLE';
   $('#aTitle').textContent = titleOf(n);
   $('#aName').textContent = n.probe ? '' : n.name || '';
   setH($('#aWhy'), 0, whyWords(n).split(' · ').filter(Boolean).map(w => `<span>${esc(w)}</span>`).join(''));
@@ -2785,9 +2935,13 @@ async function openGatt() {
     const svc = await gattStep(server.getPrimaryService(NUS), 20000, 'Finding the board service');
     st.tx = await gattStep(svc.getCharacteristic(TX_UUID), 20000, 'Opening the data channel');
     st.rx = await gattStep(svc.getCharacteristic(RX_UUID), 20000, 'Opening the command channel');
+    // v10: file channel for saving the drive log and firmware updates. Older firmware has none.
+    st.data = null; st.dataOn = false;
+    try { st.data = await gattStep(svc.getCharacteristic(DATA_UUID), 6000, 'Opening the file channel'); } catch (_) { st.data = null; }
     // 9.3.2 rescue: after a failed or short-lived connection, the first thing sent is BLE 0 (the board stops its own
     // Bluetooth scanning, saved on the board) so the phone link gets the radio. Board tab can turn scanning back on.
-    if ((st.linkFails || 0) >= 1 || localStorage.kbRescue === '1') {
+    // v10: never automatic on board firmware 10 or later (last hello seen); the Board tab switch decides there.
+    if (((st.linkFails || 0) >= 1 || localStorage.kbRescue === '1') && !(+store.kbFw >= 10)) {
       localStorage.kbRescue = '1';
       const rx = st.rx, d = new TextEncoder().encode('BLE 0\n');
       try { await gattStep(rx.writeValueWithResponse ? rx.writeValueWithResponse(d) : rx.writeValue(d), 4000, 'Rescue'); st.rescueSent = true; } catch (_) {}
@@ -2813,13 +2967,15 @@ async function openGatt() {
   if (linkLostSaid) { linkLostSaid = false; play('back'); speakAlways('Board back'); }
 }
 function onDisconnected() {
-  if (!st.userStop && st.mode === 'live' && now() - (st.linkAt || 0) < 30000) st.linkFails = (st.linkFails || 0) + 1;  // dropped soon after connecting
+  const restart = !!(st.otaDone && now() - st.otaDone.t < 60000);  // v10: the board restarts after a firmware update
+  if (!st.userStop && !restart && st.mode === 'live' && now() - (st.linkAt || 0) < 30000) st.linkFails = (st.linkFails || 0) + 1;  // dropped soon after connecting
   if (st.mode === 'reconnecting' || st.mode === 'connecting') return;  // a retry loop or a connect attempt is already running
   endSync(); hideChips(); stopGps(); cancelLinkTest();
-  st.rx = st.tx = null;
+  xLost('The board link was lost.');
+  st.rx = st.tx = st.data = null; st.dataOn = false;
   if (st.userStop) { rec.end(now(), 'user'); setMode('off'); addEvent('Disconnected'); return; }
   setMode('reconnecting');
-  addEvent('Lost the board, reconnecting…', 'warn');
+  addEvent(restart ? 'Board restarting with the new firmware, reconnecting…' : 'Lost the board, reconnecting…', restart ? 'good' : 'warn');
   clearTimeout(linkLostT);
   linkLostT = setTimeout(() => {  // only speak up if it stays lost; quick blips reconnect on their own
     if (st.mode === 'live' || st.mode === 'off' || st.mode === 'demo') return;
@@ -2827,11 +2983,11 @@ function onDisconnected() {
     play('lost');
     speakAlways('Board disconnected');
     toast('Lost the board. It keeps recording; reconnecting…');
-  }, 6000);
+  }, restart ? 20000 : 6000);
   let delay = 800;
   const again = async () => {
     if (st.mode !== 'reconnecting') return;
-    try { await openGatt(); } catch (e) { st.linkFails = (st.linkFails || 0) + 1; setMode('reconnecting'); delay = Math.min(delay * 1.6, 8000); setTimeout(again, delay); }  // openGatt set 'connecting'; put it back or the retry loop stops
+    try { await openGatt(); } catch (e) { if (!restart) st.linkFails = (st.linkFails || 0) + 1; setMode('reconnecting'); delay = Math.min(delay * 1.6, 8000); setTimeout(again, delay); }  // openGatt set 'connecting'; put it back or the retry loop stops
   };
   setTimeout(again, delay);
 }
@@ -2846,6 +3002,376 @@ document.addEventListener('visibilitychange', () => {
     startGps();
   }
 });
+
+// ---------- v10: save the drive log, update the board firmware, Bluetooth scan switch (board firmware 10) ----------
+// DATA characteristic in the same Nordic UART service (write-without-response + notify). Every DATA packet is a 4-byte
+// little-endian byte offset followed by file bytes. Commands and replies stay text lines on RX / TX. One transfer at a time.
+const DATA_UUID = '6e400004-b5a3-f393-e0a9-e50e24dcca9e';
+const CRC_T = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
+function crc32(b, prev = 0) {  // standard zlib / IEEE CRC-32 (same as Python zlib.crc32)
+  let c = (prev ^ 0xffffffff) >>> 0;
+  for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+const hex8 = v => (v >>> 0).toString(16).padStart(8, '0');
+const kbWords = n => n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : n > 0 && n < 1024 ? n + ' bytes' : Math.round(n / 1024) + ' KB';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const OTA_MAX = 1638400, OTA_WIN = 8192, PULL_BLOCK = 8192;
+let bx = null;  // active board transfer: {kind: 'ota' | 'pull' | 'erase', label, size, done, t0, ...}
+const waiters = new Set();
+function waitLine(test, ms) {  // next TX reply line matching test, or null after ms (or when a transfer is cancelled)
+  return new Promise(res => {
+    const w = {test, res, timer: setTimeout(() => { waiters.delete(w); res(null); }, ms)};
+    waiters.add(w);
+  });
+}
+function lineWaiters(f) { for (const w of [...waiters]) if (w.test(f)) { clearTimeout(w.timer); waiters.delete(w); w.res(f); } }
+function dropWaiters() { for (const w of [...waiters]) { clearTimeout(w.timer); w.res(null); } waiters.clear(); }
+function boardCmd(cmd) {  // like sendCmd, but the promise tells whether the write went through
+  if (st.mode !== 'live' || !st.rx) return Promise.reject(new Error('The board is not connected.'));
+  const rx = st.rx, d = new TextEncoder().encode(cmd + '\n');
+  const p = st.wq.then(() => { if (rx !== st.rx) throw new Error('The board link changed.'); return rx.writeValueWithResponse ? rx.writeValueWithResponse(d) : rx.writeValue(d); });
+  st.wq = p.catch(() => {});
+  return p;
+}
+function dataWrite(bytes) {  // one DATA packet, queued with the commands (one Bluetooth write at a time)
+  const ch = st.data;
+  if (st.mode !== 'live' || !ch) return Promise.reject(new Error('The board link was lost.'));
+  const p = st.wq.then(() => { if (ch !== st.data) throw new Error('The board link was lost.'); return ch.writeValueWithoutResponse ? ch.writeValueWithoutResponse(bytes) : ch.writeValue(bytes); });
+  st.wq = p.catch(() => {});
+  return p;
+}
+function onData(ev) {
+  const v = ev.target.value;
+  if (!v || v.byteLength < 4) return;
+  st.lastData = now();
+  if (bx && bx.kind === 'pull') pullData(v.getUint32(0, true), new Uint8Array(v.buffer, v.byteOffset + 4, v.byteLength - 4));
+}
+async function dataNotify() {  // DATA notifications are started once per connection, when first needed
+  if (st.dataOn) return;
+  const ch = st.data;
+  ch.removeEventListener('characteristicvaluechanged', onData);
+  ch.addEventListener('characteristicvaluechanged', onData);
+  await gattStep(ch.startNotifications(), 10000, 'Opening the file channel');
+  if (ch === st.data) st.dataOn = true;
+}
+function xCheck(x) { if (x.fail) throw new Error(x.fail); if (x.cancel) throw new Error('Cancelled.'); }
+function xWake(x) { if (x && x.wake) x.wake(); }
+function xWait(x, ms) {
+  return new Promise(res => {
+    const tm = setTimeout(() => { x.wake = null; res(false); }, ms);
+    x.wake = () => { clearTimeout(tm); x.wake = null; res(true); };
+  });
+}
+function xStart(o) { bx = Object.assign({size: 0, done: 0, t0: now(), cancel: false, fail: ''}, o); xMsg(''); renderX(); return bx; }
+function xEnd(x) { if (bx === x) bx = null; renderX(); }
+function xMsg(text, cls, html) {
+  const el = $('#xMsg');
+  if (html) el.innerHTML = text; else el.textContent = text;
+  el.className = cls || '';
+}
+function xCancel() {
+  const x = bx;
+  if (!x || x.kind === 'erase') return;
+  x.cancel = true; xWake(x); dropWaiters();
+}
+function xLost(why) {  // the link dropped: stop the transfer (the board ends its side on disconnect or after 60 s idle)
+  if (!bx) return;
+  bx.fail = why; xWake(bx); dropWaiters();
+}
+let renderXT = 0;
+function renderXSoon() { if (!renderXT) renderXT = setTimeout(() => { renderXT = 0; renderX(); }, 250); }
+function renderX() {
+  const b = st.board, live = st.mode === 'live', has = live && !!st.data, x = bx, pct = b.logPct;
+  const ps = $('#xPctS');
+  ps.textContent = pct != null && !isNaN(pct) ? pct + '%' : '–';
+  ps.style.color = pct >= 98 ? 'var(--police)' : pct >= 85 ? 'var(--maybe)' : '';
+  $('#xStore').textContent = st.mode === 'demo' ? 'Not in the demo.' : !live ? 'Connect to the board to save the drive or update it. Nothing is uploaded.'
+    : pct >= 98 ? 'Full: alerts still work, new data is not saved. Save the drive, then erase the board.'
+    : pct >= 85 ? 'Almost full. Save the drive soon, then erase the board.' : 'Save the drive to this phone, then erase the board to free space. Nothing is uploaded.';
+  $('#xNeed').hidden = !(live && !st.data);
+  $('#pullB').disabled = !has || !!x;
+  $('#otaL').classList.toggle('off', !has || !!x);
+  $('#otaL').setAttribute('aria-disabled', String(!has || !!x));
+  $('#eraseRow').hidden = !(st.lastPull && live && has && !x);
+  const pr = $('#xProg');
+  pr.hidden = !x;
+  if (x) {
+    const p = x.size ? Math.min(100, Math.floor(x.done / x.size * 100)) : 0, s = Math.max(0.001, (now() - x.t0) / 1000);
+    $('#xWhat').textContent = x.label;
+    $('#xPct').textContent = x.size ? p + '%' : '';
+    $('#xBar').value = p;
+    $('#xRate').textContent = x.phase || (x.size ? `${kbWords(x.done)} of ${kbWords(x.size)} · ${(x.done / 1024 / s).toFixed(1)} KB/s` : 'Waiting for the board…');
+    $('#xCancel').hidden = x.kind === 'erase';
+  }
+}
+// ----- firmware update (OTA) -----
+function readFile(file) {
+  if (file.arrayBuffer) return file.arrayBuffer();
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsArrayBuffer(file); });
+}
+async function otaPick(file) {
+  if (!file) return;
+  if (bx) { toast('The board is busy with another transfer.'); return; }
+  if (!(st.mode === 'live' && st.data)) { xMsg(st.mode === 'live' ? 'Needs board firmware 10 (plug into the PC once).' : 'Connect to the board first.', 'bad'); return; }
+  let buf;
+  try { buf = new Uint8Array(await readFile(file)); } catch (e) { xMsg('Could not read the file: ' + e.message, 'bad'); return; }
+  if (!buf.length || buf[0] !== 0xE9 || buf.length >= OTA_MAX) {
+    xMsg(`${file.name} is not a board firmware file (an ESP32 .bin under 1.6 MB starts with byte E9). Nothing was sent.`, 'bad');
+    return;
+  }
+  const crc = crc32(buf);
+  if (!confirm(`Update the board with ${file.name} (${kbWords(buf.length)})? The board restarts when done.`)) return;
+  await otaRun(buf, file.name, crc);
+}
+async function otaRun(buf, name, crc) {
+  if (bx || !(st.mode === 'live' && st.data)) return;
+  const x = xStart({kind: 'ota', label: 'Updating firmware · ' + name, size: buf.length, sent: 0, acked: 0, tries: 0, lastAck: 0, phase: 'Board is getting ready…'});
+  addEvent(`Firmware update started: ${name} (${kbWords(buf.length)})`, 'warn');
+  let begun = false;
+  try {
+    const ready = waitLine(f => f[1] === 'OTA' && ['READY', 'ERR', 'ABORT'].includes(f[2]), 30000);  // the board erases space first
+    await boardCmd(`OTA BEGIN ${buf.length} ${hex8(crc)}`);
+    begun = true;
+    const r = await ready;
+    xCheck(x);
+    if (!r) throw new Error('The board did not answer.');
+    if (r[2] !== 'READY') { begun = false; throw new Error('The board refused: ' + (r.slice(3).join(',') || r[2]) + '.'); }
+    const max = +r[3] > 0 ? Math.min(+r[3], 4096) : 180;
+    x.phase = ''; x.t0 = x.lastAck = now(); renderX();
+    while (x.acked < x.size) {
+      xCheck(x);
+      if (x.sent >= x.size || x.sent + Math.min(max, x.size - x.sent) - x.acked > OTA_WIN) {  // 8 KB in flight: wait for an ack
+        const woke = await xWait(x, Math.max(30, x.lastAck + 5000 - now()));
+        xCheck(x);
+        if (!woke && now() - x.lastAck >= 5000) {
+          if (++x.tries > 5) throw new Error('No reply from the board after 5 tries.');
+          addEvent(`Update: no reply for 5 s, resending from byte ${x.acked}`, 'warn');
+          x.sent = x.acked; x.lastAck = now();
+        }
+        continue;
+      }
+      const n = Math.min(max, x.size - x.sent), pkt = new Uint8Array(4 + n);
+      new DataView(pkt.buffer).setUint32(0, x.sent, true);
+      pkt.set(buf.subarray(x.sent, x.sent + n), 4);
+      x.sent += n;
+      await dataWrite(pkt);
+    }
+    x.phase = 'Board is checking the new firmware…'; x.done = x.size; renderX();
+    const done = waitLine(f => f[1] === 'OTA' && ['DONE', 'ERR', 'ABORT'].includes(f[2]), 30000);
+    await boardCmd('OTA END');
+    const e = await done;
+    xCheck(x);
+    if (!e) throw new Error('No reply after the upload. If the board restarts on its own, the update worked.');
+    begun = false;
+    if (e[2] !== 'DONE') throw new Error('The board refused the new firmware: ' + (e.slice(3).join(',') || e[2]) + '.');
+    st.otaDone = {t: now(), name};
+    xEnd(x);
+    const msg = `Update sent and checked (${name}). The board restarts now and reconnects by itself…`;
+    xMsg(msg, 'good'); addEvent(msg, 'good'); toast('Firmware sent. The board restarts…');
+  } catch (err) {
+    const lost = !!x.fail;
+    if (begun && !lost) {
+      try { const ab = waitLine(f => f[1] === 'OTA' && f[2] === 'ABORT', 3000); await boardCmd('OTA ABORT'); await ab; } catch (_) {}
+    }
+    xEnd(x);
+    const msg = x.cancel && !lost ? 'Update cancelled. The board keeps its current firmware.' : `Update failed: ${err.message} The board keeps its current firmware.`;
+    xMsg(msg, 'bad'); addEvent(msg, 'warn');
+  }
+}
+function otaLine(f) {  // A,OTA,<next offset> / A,OTA,GAP,<offset> / A,OTA,ERR,... during the upload
+  const x = bx && bx.kind === 'ota' ? bx : null;
+  if (!x || x.phase) return;
+  if (f[2] === 'GAP') {
+    const e = +f[3];
+    if (!Number.isFinite(e) || e < 0 || e > x.size) return;
+    x.acked = Math.max(x.acked, e); x.lastAck = now();
+    if (!(x.gapAt === e && now() - x.gapT < 1000)) { x.sent = e; x.gapAt = e; x.gapT = now(); x.gaps = (x.gaps || 0) + 1; }  // packets were lost: rewind
+  } else if (/^\d+$/.test(f[2] || '')) {
+    const v = +f[2];
+    if (v > x.size) return;
+    if (v > x.acked) { x.acked = v; x.lastAck = now(); x.tries = 0; }
+    if (x.sent < v) x.sent = v;
+  } else if (f[2] === 'ERR') x.fail = 'The board stopped the update: ' + (f.slice(3).join(',') || 'error') + '.';
+  else if (f[2] === 'ABORT' && !x.cancel) x.fail = 'The board stopped the update.';
+  else return;
+  x.done = x.acked;
+  xWake(x); renderXSoon();
+}
+// ----- save the drive log from the board -----
+const utcName = d => { const p = v => String(v).padStart(2, '0'); return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}Z_log.bin`; };
+function pullData(off, p) {
+  const x = bx, b = x.blk;
+  if (!b || off < b.off || off + p.length > b.off + b.len) return;
+  x.buf.set(p, off);
+  for (let i = off - b.off, e = i + p.length; i < e; i++) if (!b.mask[i]) { b.mask[i] = 1; b.got++; }
+  x.done = b.off + b.got; renderXSoon();
+}
+async function pullBlock(x, off, len) {
+  for (let tryN = 1; ; tryN++) {
+    xCheck(x);
+    const b = x.blk = {off, len, mask: new Uint8Array(len), got: 0};
+    const reply = waitLine(f => (f[1] === 'GET' && +f[2] === off) || f[1] === 'ERROR', 5000);  // listen first: the reply can beat the write's own answer
+    await boardCmd(`GET ${off} ${len}`);
+    const r = await reply;
+    xCheck(x);
+    if (r && r[1] === 'ERROR') throw new Error('The board said ' + (r.slice(2).join(',') || 'error') + '.');
+    let why = 'no reply in 5 s';
+    if (r) {
+      if (b.got < len) await sleep(400);  // the last packets can arrive just after the reply line
+      xCheck(x);
+      if (+r[3] !== len) why = 'wrong length';
+      else if (b.got < len) why = `${len - b.got} bytes missing`;
+      else if (crc32(x.buf.subarray(off, off + len)) !== (parseInt(r[4], 16) >>> 0)) why = 'check failed';
+      else { x.blk = null; return; }
+    }
+    x.retries = (x.retries || 0) + 1;
+    addEvent(`Drive log block at byte ${off}: ${why}${tryN <= 3 ? ', asking again' : ''}`, 'warn');
+    if (tryN > 3) throw new Error(`the block at byte ${off} failed 3 retries (${why}).`);
+  }
+}
+async function pullRun() {
+  if (bx || !(st.mode === 'live' && st.data)) return;
+  const x = xStart({kind: 'pull', label: 'Saving drive log'});
+  st.lastPull = null;
+  let inPull = false;
+  try {
+    await dataNotify();
+    xCheck(x);
+    const info = waitLine(f => f[1] === 'LOG' || f[1] === 'ERROR', 8000);
+    inPull = true;
+    await boardCmd('LOG?');
+    const r = await info;
+    xCheck(x);
+    if (!r) throw new Error('the board did not answer.');
+    if (r[1] === 'ERROR') throw new Error('the board said ' + (r.slice(2).join(',') || 'error') + '.');
+    const size = +r[2];
+    if (!(size > 0)) throw new Error('the board log is empty. Nothing to save.');
+    Object.assign(x, {size, crc: parseInt(r[3], 16) >>> 0, buf: new Uint8Array(size), t0: now()});
+    for (let off = 0; off < size; off += PULL_BLOCK) {
+      await pullBlock(x, off, Math.min(PULL_BLOCK, size - off));
+      x.done = Math.min(size, off + PULL_BLOCK); renderXSoon();
+    }
+    const whole = crc32(x.buf);
+    if (whole !== x.crc) throw new Error(`the whole-file check failed (${hex8(whole)}, board ${hex8(x.crc)}). Try again.`);
+    inPull = false;
+    try { const pe = waitLine(f => f[1] === 'PULL', 3000); await boardCmd('PULL END'); await pe; } catch (_) {}
+    const d = new Date(), rec = {id: Math.max(Date.now(), ((pulls[0] && pulls[0].id) || 0) + 1), name: utcName(d), size, crc: hex8(x.crc), date: d.toISOString(), bytes: x.buf.buffer};
+    xEnd(x);
+    st.lastPull = rec;
+    pulls.unshift(rec); pulls.length = Math.min(pulls.length, 3);
+    let kept = true;
+    try { await pullStore(rec); } catch (e) { kept = false; }
+    renderPulls(); renderX();
+    const secs = Math.max(1, Math.round((now() - x.t0) / 1000));
+    addEvent(`Drive log saved: ${rec.name} (${kbWords(size)}, check ${rec.crc} OK, ${secs} s)`, 'good');
+    xMsg(`Saved ${esc(rec.name)} (${kbWords(size)}, check OK)${kept ? ' on this phone' : ' (this phone could not keep a copy: share it now)'}.` +
+      ` <button class="btn block primary" data-pshare="${rec.id}">Share / save to Files</button>`, 'good', true);
+  } catch (err) {
+    if (inPull && !x.fail) boardCmd('PULL END').catch(() => {});
+    xEnd(x);
+    const msg = x.cancel && !x.fail ? 'Save cancelled. The board went back to recording.' : 'Save failed: ' + err.message;
+    xMsg(msg, 'bad'); addEvent(msg, 'warn');
+  }
+}
+async function eraseRun() {
+  const p = st.lastPull;
+  if (!p || bx || st.mode !== 'live') return;
+  if (!confirm(`Delete the drive log on the board? It cannot be undone on the board. Your copy is on this phone: ${p.name} (${kbWords(p.size)}).`)) return;
+  const x = xStart({kind: 'erase', label: 'Erasing the board log', phase: 'Waiting for the board…'});
+  try {
+    const reply = waitLine(f => f[1] === 'ERASED' || f[1] === 'ERROR', 20000);
+    await boardCmd('ERASE ' + p.crc);
+    const r = await reply;
+    if (!r) throw new Error('the board did not answer.');
+    if (r[1] === 'ERROR') {
+      if (r[2] === 'ERASE_CRC') { st.lastPull = null; throw new Error('the board log changed since you saved it. Save the drive again, then erase.'); }
+      throw new Error('the board said ' + (r.slice(2).join(',') || 'error') + '.');
+    }
+    st.lastPull = null; st.sw85 = st.sw98 = false;
+    xEnd(x);
+    const msg = `Board log erased (${r[2] || 0} bytes now). Your copy stays on this phone.`;
+    xMsg(msg, 'good'); addEvent(msg, 'good');
+  } catch (err) {
+    xEnd(x);
+    const msg = 'Not erased: ' + err.message;
+    xMsg(msg, 'bad'); addEvent(msg, 'warn');
+  }
+}
+// Saved pulls: IndexedDB on this phone (the last 3), so a failed share sheet never loses a drive
+let pulls = [];
+function pdb() {
+  return new Promise((res, rej) => {
+    if (!window.indexedDB) { rej(new Error('no IndexedDB')); return; }
+    const r = indexedDB.open('kbench-pulls', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('pulls', {keyPath: 'id'});
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function pullStore(rec) {
+  const db = await pdb();
+  try {
+    await new Promise((res, rej) => {
+      const tx = db.transaction('pulls', 'readwrite'), s = tx.objectStore('pulls');
+      s.put(rec);
+      s.getAllKeys().onsuccess = e => { const ks = e.target.result.slice().sort((a, z) => a - z); for (const k of ks.slice(0, Math.max(0, ks.length - 3))) s.delete(k); };
+      tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+    });
+  } finally { db.close(); }
+}
+async function pullsLoad() {
+  try {
+    const db = await pdb();
+    const all = await new Promise((res, rej) => { const q = db.transaction('pulls').objectStore('pulls').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => rej(q.error); });
+    db.close();
+    const ids = new Set(pulls.map(p => p.id));
+    pulls = [...pulls, ...all.filter(p => !ids.has(p.id))].sort((a, z) => z.id - a.id).slice(0, 3);
+  } catch (e) {}
+  renderPulls();
+}
+function renderPulls() {
+  $('#pullN').textContent = pulls.length;
+  setH($('#pullList'), 0, pulls.map(p => `<div class="lrow"><div class="lt"><b class="mono">${esc(p.name)}</b><small>${kbWords(p.size)} · check ${esc(p.crc)} · saved ${esc(new Date(p.date).toLocaleString())}</small></div>` +
+    `<button class="btn small" data-pshare="${p.id}">Share</button></div>`).join('') || '<div class="empty-s">None yet. The last 3 saves are kept here.</div>');
+}
+function pullShare(id) {  // runs inside the tap: the share sheet needs it
+  const r = pulls.find(p => p.id === id);
+  if (!r) return;
+  let file;
+  try { file = new File([r.bytes], r.name, {type: 'application/octet-stream'}); } catch (e) { file = new Blob([r.bytes], {type: 'application/octet-stream'}); }
+  try {
+    if (navigator.share && navigator.canShare && file instanceof File && navigator.canShare({files: [file]})) {
+      navigator.share({files: [file], title: r.name}).then(() => addEvent(`Shared ${r.name}`, 'good'),
+        e => { if (!e || e.name !== 'AbortError') pullLink(r, file, `Share did not work (${e && e.message}).`); });
+      return;
+    }
+  } catch (e) {}
+  pullLink(r, file, 'This browser cannot share files.');
+}
+function pullLink(r, file, why) {  // fallback: a download link (Blob URL)
+  const url = URL.createObjectURL(file);
+  xMsg(`${esc(why)} <a href="${url}" download="${esc(r.name)}">Download ${esc(r.name)}</a>`, '', true);
+  try { const a = document.createElement('a'); a.href = url; a.download = r.name; a.hidden = true; document.body.appendChild(a); a.click(); a.remove(); } catch (_) {}
+  setTimeout(() => URL.revokeObjectURL(url), 600000);
+}
+// ----- storage warning (S line storage %) -----
+function storageWarn(p) {
+  if (!Number.isFinite(p) || st.mode !== 'live') return;
+  if (p < 80) { st.sw85 = st.sw98 = false; return; }  // after an erase: warn again next time
+  let msg = '';
+  if (p >= 98 && !st.sw98) { st.sw98 = st.sw85 = true; msg = 'Board storage full. Alerts still work, new data is not saved.'; }
+  else if (p >= 85 && !st.sw85) { st.sw85 = true; msg = `Board storage ${p} percent. Save the drive soon.`; }
+  if (!msg) return;
+  addEvent(msg, p >= 98 ? 'police' : 'warn'); toast(msg); play('maybe'); speakAlways(msg);
+}
+// ----- body-cam Bluetooth scan switch -----
+function bleToggle() {
+  if (st.mode !== 'live') { toast('Connect to the board first.'); return; }
+  const on = !(+st.board.bleDuty > 0);
+  if (!sendCmd(on ? 'BLE 25' : 'BLE 0')) return;
+  if (on) { try { localStorage.removeItem('kbRescue'); } catch (_) {} st.linkFails = 0; }
+  toast(on ? 'Turning the body-cam Bluetooth scan on…' : 'Turning the body-cam Bluetooth scan off…');
+}
 
 // ---------- range readings and cop spots ----------
 function rangeWords() {  // close passes (any network that got to -70 dBm or louder) per board spot, plus police-style gear
@@ -3061,8 +3587,16 @@ function heroState(n, lvl) {
 }
 function heroClear(t) {
   $('#clear').hidden = false;
-  const m = st.mode, b = st.board, stalled = m === 'live' && t - st.lastData > 6000;
+  const m = st.mode, b = st.board, stalled = m === 'live' && !bx && t - st.lastData > 6000;
   const link = m === 'connecting' || m === 'reconnecting' || stalled;
+  if (m === 'live' && bx) {  // v10: the board pauses scanning and alerts while it sends its log or takes new firmware
+    $('#hero').dataset.s = 'link';
+    $('#cTag').textContent = 'Board busy';
+    $('#cTitle').textContent = bx.label;
+    $('#cSub').textContent = 'Alerts pause until it finishes. The Board tab shows the progress.';
+    $('#cLast').textContent = '';
+    return;
+  }
   $('#hero').dataset.s = link ? 'link' : 'clear';
   $('#cTag').textContent = link ? (m === 'connecting' ? 'Connecting' : stalled ? 'No data from the board' : 'Board link lost') : m === 'demo' ? 'All clear · demo' : 'All clear';
   $('#cTitle').textContent = link ? (m === 'connecting' ? 'Connecting to the board…' : stalled ? 'Waiting for data…' : 'Reconnecting…') : 'No police-style gear nearby';
@@ -3137,6 +3671,9 @@ function updateCard(n, t) {
   const up = upMinNow(n), chips = [];
   if (t - n.first < 60000) chips.push(['NEW', 'new']);
   if (n.ch) chips.push([band(n.ch)]);
+  const g = carOf(n);
+  if (g && g.ids.size >= 2) chips.push([`police car · ${g.ids.size} radios`, 'hot']);
+  if (fleetMaker(n)) chips.push(quietFleet(n) ? [`${makerWord(n)} · name shows, no alert`, 'fleet'] : [makerWord(n), 'fleet']);
   if (n.bt) chips.push(['Bluetooth']);
   if (n.drone) { chips.push(['Remote ID']); for (const w of droneWords(n)) chips.push([w, 'hot']); }
   if (n.gen) chips.push([genWords(n.gen)]);
@@ -3193,7 +3730,8 @@ function updateCard(n, t) {
       ['Antennas', n.nss ? `${n.nss} stream${n.nss > 1 ? 's' : ''}` : ''],
     ]],
     ['What it learned', [
-      ['Alert level', lvl ? ['', 'Possible fleet / work vehicle', 'Likely fleet / police gear'][lvl] + (why ? ': ' + why : '') : 'No alert'],
+      ['Alert level', lvl ? ['', 'Possible fleet / work vehicle', 'Likely fleet / police gear'][lvl] + (why ? ': ' + why : '') : 'No alert' + (quietFleet(n) ? ': fleet box whose name shows (police boxes hide theirs)' : '')],
+      ['Same car', g && g.ids.size >= 2 ? [...g.ids].map(id => nets.get(id)).filter(Boolean).map(m => `${titleOf(m)} ${t - m.last <= 4000 ? m.rssi + ' dBm' : ago(t - m.last)}, on ${upWords(m)}`).join(' · ') : ''],
       ['Your answer', mem.cop[n.id] ? 'Police · ' + unitWords(n) : mem.not[n.id] ? 'Not a cop' : ''],
       ['Fingerprint', n.ieh ? `<span class="mono">${n.ieh}</span>` + (fp ? ` · your answers for this model: ${fp.yes} cop, ${fp.no} not` : '') : ''],
       ['Watchlist', probeRule(n) ? `Watching: ${probeRule(n).label} (name asked for by a nearby device)` : wr ? `${wr.action === 'mute' ? 'Muted' : 'Watching'}: ${wr.label} (${W_SCOPES[wr.scope]}, ${W_CATS[wr.cat] || 'Other'})` : ''],
@@ -3221,7 +3759,7 @@ function render() {
   const t = now(), b = st.board, m = st.mode;
   // status strip
   const conn = $('#conn');
-  const stalled = m === 'live' && t - st.lastData > 6000;
+  const stalled = m === 'live' && !bx && t - st.lastData > 6000;
   conn.className = 'pill ' + (m === 'live' ? (stalled ? 'warn' : 'good live') : m === 'demo' ? 'warn live' : m === 'off' ? '' : 'warn');
   $('#connTxt').textContent = {off: 'Not connected', connecting: 'Connecting…', reconnecting: 'Reconnecting…', demo: 'Demo · stop'}[m]
     || (stalled ? 'No data…' : 'Live');
@@ -3290,7 +3828,7 @@ function renderDrive(t, all, active) {
   $('#tCopsT').classList.toggle('hot', red > 0);
   $('#spotQt').textContent = st.spotName || 'Set spot';
   $('#logP').textContent = b.logPct != null ? `Storage ${b.logPct}%` : 'Storage –';
-  $('#logP').className = 'mchip' + (b.logPct >= 90 ? ' bad' : '');
+  $('#logP').className = 'mchip' + (b.logPct >= 98 ? ' bad' : b.logPct >= 85 ? ' warn' : '');
   $('#markP').textContent = `${b.marks || 0} mark${b.marks === 1 ? '' : 's'}`;
   $('#odoP').textContent = (st.odo / 1609.34).toFixed(1) + ' mi';
   drawStrip(t, all);
@@ -3320,7 +3858,7 @@ function drawStrip(t, all) {
   $('#stripNow').textContent = cur != null ? `${cur} now${peak != null ? ' · peak ' + peak : ''}` : '';
   // police-style traces (status colors), strongest first, at most 6
   const yP = r => HP - 2 - Math.max(0, Math.min(1, (r + 100) / 70)) * (HP - 6);
-  const cops = all.filter(n => t - n.last <= STRIP && !isMine(n) && ['police', 'maybe'].includes(catOf(n)))
+  const cops = all.filter(n => t - n.last <= STRIP && !isMine(n) && ['police', 'maybe'].includes(catOf(n)) && alertLevel(n) > 0)
     .sort((a, z) => alertLevel(z) - alertLevel(a) || z.last - a.last).slice(0, 6);
   let p = grid(HP) + `<line class="ax" x1="0" x2="${W}" y1="${HP - .5}" y2="${HP - .5}"/>`;
   for (const [r, w] of [[-85, 'far'], [-70, 'close'], [-55, 'very close']]) {
@@ -3366,6 +3904,8 @@ function renderNearby(t, all, active) {
   const vis = all.filter(n => {
     const cat = catOf(n);
     if ((isMine(n) || n.ride) && !st.showMine) return false;
+    const g = carOf(n), lead = g && g.ids.size >= 2 && nets.get(g.lead || g.key);
+    if (lead && lead !== n && t - lead.last <= 300000) return false;  // another radio of the same police car: shown on the car's card
     return (t - n.last <= 60000 || ((cat === 'police' || cat === 'maybe') && t - n.last <= 300000)) && FILTERS[st.filter](cat);
   });
   vis.sort((a, z) => {
@@ -3402,7 +3942,7 @@ function renderStats(t) {
   try { KBStats.render(box, rec.snapshot(t), {history: rec.history(), clearHistory: () => rec.clearHistory()}); } catch (e) { console.error('KBStats.render failed', e); }
 }
 function renderBoard(t, all) {
-  const b = st.board, m = st.mode, stalled = m === 'live' && t - st.lastData > 6000, has = m !== 'off';
+  const b = st.board, m = st.mode, stalled = m === 'live' && !bx && t - st.lastData > 6000, has = m !== 'off';
   $('#bDot').className = 'bdot ' + (m === 'live' ? (stalled ? 'warn' : 'good') : m === 'off' ? '' : 'warn');
   $('#bState').textContent = {off: 'Not connected', connecting: 'Connecting…', reconnecting: 'Reconnecting…', demo: 'Demo running'}[m] || (stalled ? 'Connected · no data' : 'Connected');
   $('#bInfo').textContent = m === 'demo' ? 'Fake data. Nothing is saved on this phone or the board.' : b.boot ? `DriveLog2 · firmware v${b.fw} · power-up #${b.boot} · protocol ${b.proto}`
@@ -3418,15 +3958,21 @@ function renderBoard(t, all) {
     ['Lost', has && b.fps != null ? lost : '–', has && b.fps != null ? `log ${b.dropped || 0} · live ${b.liveDropped || 0}` : 'frames dropped', lost > 0 ? 'warn' : ''],
     ['Channel', b.ch ?? '–', b.ch ? band(b.ch) + ' · hopping' : 'scanning'],
     ['GPS points', b.gps ?? '–', {ok: 'phone GPS ok', wait: 'waiting for GPS', denied: 'GPS blocked', off: 'GPS off', na: 'no GPS on this phone'}[st.gpsState] || ''],
-    ['Storage', pct != null ? pct + '%' : '–', null, pct >= 90 ? 'bad' : pct >= 75 ? 'warn' : ''],
+    ['Storage', pct != null ? pct + '%' : '–', null, pct >= 98 ? 'bad' : pct >= 85 ? 'warn' : ''],
     ['Bluetooth', b.bleDuty != null && !isNaN(b.bleDuty) ? (b.bleDuty ? 'Listening' : 'Off') : '–', 'body cams and drones'],
     ['Sync', b.sync || '–', `${plural(b.known || 0, 'unit')} on the board`],
     ['Marks', b.marks ?? '–', `${(st.odo / 1609.34).toFixed(1)} mi driven this session`],
   ];
   setH($('#hgrid'), 0, tiles.map(([k, v, s, cls]) => `<div class="ht ${cls || ''}"><span>${k}</span><b>${esc(v)}</b>` +
     (s == null ? `<div class="bar"><i style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>` : `<small>${esc(s)}</small>`) + '</div>').join(''));
-  for (const [sel, on] of [['#sndB', st.sound], ['#voiceB', st.voice]]) { $(sel).classList.toggle('on', on); $(sel).setAttribute('aria-checked', String(on)); }
+  const bleKnown = b.bleDuty != null && !isNaN(b.bleDuty), bleOn = bleKnown && +b.bleDuty > 0;
+  for (const [sel, on] of [['#sndB', st.sound], ['#voiceB', st.voice], ['#bleB', bleOn]]) { $(sel).classList.toggle('on', on); $(sel).setAttribute('aria-checked', String(on)); }
+  $('#bleB').disabled = m !== 'live';
+  let rescue = false; try { rescue = localStorage.kbRescue === '1'; } catch (_) {}
+  $('#bleSub').textContent = m !== 'live' ? 'The board listens for Axon body cams and drones. Connect to change it.' : !bleKnown ? 'Waiting for the board…'
+    : bleOn ? `On: the board listens ${b.bleDuty}% of the time for Axon body cams and drones` : 'Off' + (rescue ? ' (rescue mode turned it off to keep the phone link up)' : '') + '. Turn on to hear Axon body cams and drones.';
   $('#spotB').textContent = '📍 ' + (st.spotName || 'Set spot');
+  renderX();
   renderWatch(t);
   const probes = all.filter(n => n.probe).length;
   $('#probeLine').textContent = `Probe names matched this drive: ${probes}` + (b.names != null ? ` · ${plural(b.names, 'watch word')} on the board` : '');
@@ -3684,7 +4230,7 @@ function startDemo() {
   Object.assign(st, {spotName:'',iehIds:{},ranges:[],lastBtPolice:0,lastWifiFleet:0});
   answered.clear(); alertId = null; hideChips();
   audioUnlock();
-  nets.clear(); open.clear(); alerted.clear(); countHist.length = 0; $('#list').innerHTML = '';
+  nets.clear(); cars.clear(); open.clear(); alerted.clear(); countHist.length = 0; $('#list').innerHTML = '';
   demoTick = 0; demoMarks = 0; demoWords = []; demoNets = Array.from({length: 18}, () => demoNet());
   st.board = {fw: 'demo', boot: 'demo', proto: 4}; lastAlarm = null;
   setMode('demo');
@@ -3700,13 +4246,15 @@ function stopDemo(quiet) {
   wsClose();
   mem = realMemory; realMemory = null; Object.assign(st, savedSession);
   open.clear(); alerted.clear(); answered.clear(); hideChips();
-  nets.clear(); $('#list').innerHTML = ''; st.board = {}; countHist.length = 0; alertId = null; lastAlarm = null;
+  nets.clear(); cars.clear(); $('#list').innerHTML = ''; st.board = {}; countHist.length = 0; alertId = null; lastAlarm = null;
   if (!quiet) { setMode('off'); addEvent('Demo stopped'); }
 }
 function demoStep() {
   demoTick++;
   if (demoTick === 6) demoNets.push(demoNet('CRADLEPOINT', {ch: 44, w1: 'Cradlepoint', w2: 'IBR900', shape: '', up: 41, flags: 0x7e, known: 0, akm: '82',
     tier: 2, vendor: 1, clients: 3, ieh: 'c0ffee01', life: 70, path: s => s < 32 ? -93 + s : s < 42 ? -61 : -61 - (s - 42) * 1.3}));
+  if (demoTick === 7) demoNets.push(demoNet('CRADLEPOINT', {ch: 149, w1: 'Cradlepoint', w2: 'IBR900', shape: '', up: 42, flags: 0x7e, known: 0, akm: '82',  // v10: a 2nd radio in the same car
+    tier: 2, vendor: 1, clients: 1, ieh: 'c0ffee02', life: 66, path: s => s < 31 ? -95 + s : s < 41 ? -66 : -66 - (s - 41) * 1.3}));
   if (demoTick === 40) demoNets.push(demoNet('VEHICLE-LIKE', {ch: 6, shape: '', up: 23, flags: 0x76, akm: '81', tier: 1, f2: 0x0001, clients: 2,
     life: 30, path: s => -90 + s * 0.5}));
   if (demoTick === 100) demoNets.push(demoNet('hidden', {ch: 1, shape: '', up: 35, flags: 0x76, ieh: 'c0ffee01', life: 40, path: s => -94 + s * 0.4}));
@@ -3951,6 +4499,15 @@ $('#copList').onclick = e => {  // same as "Forget what it learned" on a Nearby 
 };
 $('#voiceB').onclick = () => { st.voice = !st.voice; store.kbVoice = st.voice ? '1' : '0'; if (st.voice) speak('Voice alerts on'); render(); };
 $('#sndQ').onclick = () => $('#sndB').onclick();
+// v10: drive log, firmware update, erase, Bluetooth scan switch
+$('#bleB').onclick = bleToggle;
+$('#pullB').onclick = () => { audioUnlock(); pullRun(); };
+$('#otaFile').onchange = e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; otaPick(f); };
+$('#otaL').onclick = e => { if ($('#otaL').classList.contains('off')) e.preventDefault(); };
+$('#xCancel').onclick = () => { if (bx && confirm(bx.kind === 'ota' ? 'Stop the firmware update? The board keeps its current firmware.' : 'Stop saving the drive log?')) xCancel(); };
+$('#eraseB').onclick = eraseRun;
+$('#xBox').addEventListener('click', e => { const b = e.target.closest('[data-pshare]'); if (b) pullShare(+b.dataset.pshare); });
+pullsLoad();
 $('#spotQ').onclick = () => $('#spotB').onclick();
 $('#startTest').onclick = () => $('#testB').onclick();
 $('#chipsX').onclick = hideChips;
@@ -3970,7 +4527,7 @@ addEvent('Page loaded');
 setInterval(render, 1000);
 // 9.3: connected but nothing arriving for 15 s: drop the link and let the reconnect loop start it fresh.
 setInterval(() => {
-  if (st.mode !== 'live' || st.kicked || now() - st.lastData < 25000 || !st.device) return;
+  if (st.mode !== 'live' || st.kicked || bx || now() - st.lastData < 25000 || !st.device) return;  // v10: the board pauses its lines during a transfer
   st.kicked = true;
   addEvent('No data from the board for 25 s, reconnecting', 'warn');
   try { st.device.gatt.disconnect(); } catch (_) { onDisconnected(); }
