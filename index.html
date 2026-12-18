@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="11.4">
+<meta name="kbench-version" content="11.5">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -2108,6 +2108,30 @@ body.testing{padding-bottom:24px}
       });
     } catch (e) {}
 
+    // The PC page comes back to the app as  ...#kbmap=gz.<base64url gzip JSON>  (or js.<base64url JSON>). The part after # never
+    // leaves the phone. It can only add drives, and asks first.
+    function b64u(str) {
+      var b = atob(str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4)), u = new Uint8Array(b.length);
+      for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+      return u;
+    }
+    function hashImport() {
+      var h = '';
+      try { h = location.hash || ''; } catch (e) {}
+      if (h.indexOf('#kbmap=') !== 0) return Promise.resolve(null);
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+      var kind = h.slice(7, 10), bytes;
+      try { bytes = b64u(h.slice(10)); } catch (e) { return Promise.reject(new Error('the address was cut short')); }
+      var text = kind === 'gz.' && typeof DecompressionStream === 'function'
+        ? new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+        : kind === 'js.' ? Promise.resolve(new TextDecoder().decode(bytes)) : Promise.reject(new Error('this phone cannot unpack it'));
+      return Promise.all([text, loaded]).then(function (r) {
+        var obj = JSON.parse(r[0]), n = obj && Array.isArray(obj.drives) ? obj.drives.length : 0;
+        if (!confirm('Add your ' + n + ' drive' + (n === 1 ? '' : 's') + ' from the PC to the map?')) return null;
+        return importData(obj);
+      });
+    }
+
     function eraseAll() {
       cur = null; drives = [];
       rebuild();
@@ -2119,7 +2143,7 @@ body.testing{padding-bottom:24px}
     var api = {gps: gps, event: event, end: function () { finish(); }, flush: function () { return save(true); },
       ready: function () { return loaded; }, areaWords: areaWords, area: function (p, r, f) { return area(p, r || AREA_M, f || 'all', now()); },
       sightings: function (f) { return sightings(f || 'all', now()); }, hotSpots: function (f) { return hotSpots(f || 'all', now()); },
-      exportData: exportData, importData: importData, eraseAll: eraseAll,
+      exportData: exportData, importData: importData, eraseAll: eraseAll, hashImport: hashImport,
       info: function () { return {drives: agg.drives, miles: agg.m / 1609.34, hours: agg.ms / 3600000, cells: agg.cells.size, events: agg.ev.length, storage: mode, error: loadErr}; },
       onChange: function (f) { onChange.push(f); }, get ver() { return ver; }, _agg: function () { return agg; }, _drives: function () { return drives; }};
     api.mount = function (el) { var u = mountUi(api, el, {now: now, here: here, speak: opts.speak, toast: opts.toast}); opts.onSync = function () { u.synced(); }; return u; };
@@ -2250,10 +2274,9 @@ body.testing{padding-bottom:24px}
       if (!/^[\w.-]+(:\d+)?$/.test(a)) { if (o.toast) o.toast('Type the address the PC shows, like 192.168.1.20:8770'); pcIn.focus(); return; }
       if (!/:\d+$/.test(a)) a += ':8770';
       pcIn.value = a; try { store.kbPcAddr = a; } catch (e) {}
-      var w = null;
-      try { w = window.open('http://' + a + '/send', '_blank'); } catch (e) {}
-      if (!w && o.toast) o.toast('The browser blocked the PC page. Allow pop-ups for this site and tap again.');
-      else if (o.toast) o.toast('Getting your drives from the PC…');
+      if (o.toast) o.toast('Going to your PC… it brings you right back');
+      try { if (o.leaving) o.leaving(); } catch (e) {}
+      location.href = 'http://' + a + '/send';  // same tab: the PC page comes straight back here with the drives
     };
     var fileIn = q('input[type=file]');
     q('[data-imp]').onclick = function () { fileIn.value = ''; fileIn.click(); };
@@ -2653,7 +2676,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v11.4</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v11.5</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -2833,7 +2856,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v11.4 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v11.5 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
@@ -2984,6 +3007,7 @@ const rec = (() => {
 const kmap = (() => {
   let m = null, ui = null, fails = 0;
   try { if (window.KBMap) m = KBMap.create({now, store, here: () => here(), toast: s => toast(s)}); } catch (e) { console.error('KBMap.create failed', e); }
+  setTimeout(() => { try { if (m && m.hashImport) m.hashImport().then(n => { if (n == null) return; toast(n ? 'Added ' + n + ' drive' + (n === 1 ? '' : 's') + ' from your PC' : 'Your map already has every drive from the PC'); showTab('map'); kmap.view('show'); }, e => toast('PC drives: ' + e.message)); } catch (e) { console.error(e); } }, 0);
   const safe = (fn, d) => { if (!m) return d; try { return fn(); } catch (e) { if (fails++ < 5) console.error('KBMap failed', e); return d; } };
   return {
     gps: (t, g) => safe(() => m.gps(t, g)),
