@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="9.0">
+<meta name="kbench-version" content="9.1">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -267,6 +267,49 @@ details[open]>summary .chev{transform:rotate(180deg)}
 #evlist li span{overflow-wrap:anywhere;min-width:0}
 #evlist time{color:var(--faint);font-variant-numeric:tabular-nums;font-size:13px;padding-top:1px}
 #evlist .police span{color:#ff8f9a}#evlist .good span{color:#7fe3ad}#evlist .warn span{color:#ffc56b}
+
+/* ---------- watchlist ---------- */
+#hero[data-s=watch]{--hc:#d65ad1;background:linear-gradient(170deg,#45103f 0%,#1d0719 78%);border:2px solid #d65ad1;box-shadow:0 0 0 1px rgba(214,90,209,.2),0 14px 44px rgba(214,90,209,.2)}
+body[data-alv=w] #edge{--ec:#d65ad1;--ec2:rgba(214,90,209,.45)}
+#aName{font-size:18px;font-weight:700;line-height:1.2;margin:-8px 0 14px;color:rgba(255,255,255,.88);overflow-wrap:anywhere}
+#aName:empty{display:none}
+.chip.watch{background:#3a1238;color:#f0a6ec;border-color:#6a2266}
+.memrow .btn{min-height:48px}
+.wbtns{display:grid;grid-template-columns:1fr;gap:8px;padding:2px 16px 14px}
+.wrule{padding:12px 16px;border-top:1px solid var(--line)}
+.wrule.off .wr-t{opacity:.55}
+.wrule b{font-weight:700;overflow-wrap:anywhere}
+.wrule small{display:block;color:var(--muted);font-size:13px;overflow-wrap:anywhere;margin-top:2px}
+.wtag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:2px;
+  background:var(--surface2);color:#c3ccd8;border:1px solid var(--line)}
+.wtag.police{color:#ff8b97;border-color:#6e1b28}.wtag.fleet{color:#ffc56b;border-color:#5a3f0a}.wtag.mute{color:var(--muted)}.wtag.watch{color:#f0a6ec;border-color:#6a2266}
+.wact{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.wact .btn{padding:0 8px;font-size:15px;min-width:0}
+body.sheet{overflow:hidden}
+#wsheet{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column}
+.ws-h{display:flex;align-items:center;gap:10px;padding:calc(var(--sat) + 10px) calc(var(--sar) + 14px) 10px calc(var(--sal) + 14px);border-bottom:1px solid var(--line);background:var(--surface)}
+.ws-h b{flex:1;min-width:0;font-size:18px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wsX,#wsBack{width:48px;height:48px;border-radius:50%;background:var(--surface2);font-size:20px;color:var(--muted);flex:none}
+#wsBody{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:12px calc(var(--sar) + 14px) calc(var(--sab) + 28px) calc(var(--sal) + 14px)}
+#wsBody>*{max-width:720px;margin-left:auto;margin-right:auto}
+.wsrow{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:10px 14px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-bottom:8px}
+.wsn{flex:1;min-width:0}.wsn b{display:block;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wsn small{display:block;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.wsd{flex:none;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;text-align:right}.wsd small{display:block;font-size:11px;color:var(--muted);font-weight:650}
+.wsnet{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.wsnet b{display:block;font-size:18px;overflow-wrap:anywhere}.wsnet small{display:block;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.wsf h4{margin:18px 0 8px;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.wopt{display:block;width:100%;min-height:56px;padding:10px 14px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-bottom:8px}
+.wopt b{display:block}.wopt small{display:block;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.wopt.on{border-color:#d65ad1;box-shadow:inset 0 0 0 1px #d65ad1;background:#22101f}
+.wseg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+.wseg button{min-height:48px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);font-weight:700;min-width:0}
+.wseg button.on{background:#3a1238;border-color:#d65ad1;color:#fff}
+.wfield{display:block;margin:14px 0 0}.wfield span{display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:650}
+.wfield input{display:block;width:100%;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:16px}
+.wfield input:focus{outline:none;border-color:#d65ad1}
+.whint{font-size:13px;color:var(--muted);margin:14px 0}
+.wslist{margin-top:12px}
 
 /* ---------- stats ---------- */
 .ph{display:grid;place-items:center;align-content:center;text-align:center;gap:10px;min-height:50vh;color:var(--muted);padding:20px}
@@ -1668,7 +1711,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v9</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v9.1</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -1697,6 +1740,7 @@ body.testing{padding-bottom:24px}
         <div id="alert" hidden>
           <div class="h-top"><span class="h-dot"></span><span class="h-tag" id="aTag">POLICE-STYLE GEAR</span><button id="aClose" aria-label="Dismiss">✕</button></div>
           <div id="aTitle"></div>
+          <div id="aName"></div>
           <div class="prox">
             <div class="prox-top"><span id="aNear"></span><span id="aDbm" class="num"></span></div>
             <div class="gauge"><i id="aGauge"></i><s style="left:17.1%"></s><s style="left:28.6%"></s><s style="left:42.9%"></s><s style="left:57.1%"></s><s style="left:71.4%"></s></div>
@@ -1766,6 +1810,12 @@ body.testing{padding-bottom:24px}
       <div class="cc-top"><span class="bdot" id="bDot"></span><div style="min-width:0"><b id="bState">Not connected</b><small id="bInfo"></small></div></div>
       <div class="btnrow"><button id="bConnect" class="btn primary">Connect</button><button id="bDemo" class="btn">Demo</button></div>
     </section>
+    <h2 class="sec-h">Watchlist · <span id="watchN">0</span></h2>
+    <div class="list" id="watchBox">
+      <div class="lrow"><div class="lt"><b>Your own alerts</b><small id="watchHelp">Pick a network around you, or type a name, to get an alert (or keep it quiet) whenever it shows up.</small></div></div>
+      <div class="wbtns"><button id="wAddObs" class="btn primary">Add from what’s around now</button><button id="wAddMan" class="btn">Add rule</button></div>
+      <div id="watchList"></div>
+    </div>
     <h2 class="sec-h">Health</h2>
     <div class="hgrid" id="hgrid"></div>
     <h2 class="sec-h">Controls</h2>
@@ -1817,7 +1867,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v9 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v9.1 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
@@ -1835,6 +1885,10 @@ body.testing{padding-bottom:24px}
     <button data-tab="stats" role="tab"><svg viewBox="0 0 24 24"><path d="M5 20V12M10 20V5M15 20v-9M20 20v-5"/></svg><span>Stats</span></button>
     <button data-tab="board" role="tab"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9.5 2.5v3.5M14.5 2.5v3.5M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5"/></svg><span>Board</span></button>
   </nav>
+</div>
+<div id="wsheet" role="dialog" aria-modal="true" aria-labelledby="wsT" hidden>
+  <div class="ws-h"><button id="wsBack" aria-label="Back" hidden>‹</button><b id="wsT">Watchlist</b><button id="wsX" aria-label="Close">✕</button></div>
+  <div id="wsBody"></div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="edge" aria-hidden="true"></div>
@@ -1938,7 +1992,8 @@ const rec = (() => {
 const jget = (k, d) => { try { return JSON.parse(store[k] || '') || d; } catch (e) { return d; } };
 let mem = {channels: jget('kbChannels', {}), pending: jget('kbPending', false), lock: jget('kbLock', []), seen: jget('kbSeen', []).filter(x => now() - x.t < 3 * 86400000), not: jget('kbNot', {}), cop: jget('kbCop', {}), own: jget('kbOwn', {}),
   fp: jget('kbFp', {}), ns: jget('kbNs', {}), cand: jget('kbCand', {}), note: jget('kbNote', {}),
-  spots: jget('kbSpots', [])};  // cop spots: places where you answered "Yes, cop". Place and count only, no unit, no time of day.  // model fingerprint -> {yes, no, t}: your answers to alerts. Type-level (a model of gear), not a unit.
+  spots: jget('kbSpots', []),
+  watch: (a => Array.isArray(a) ? a.filter(r => r && typeof r === 'object' && r.uid && r.scope && r.value) : [])(jget('kbWatch', []))};  // your watchlist rules  // cop spots: places where you answered "Yes, cop". Place and count only, no unit, no time of day.  // model fingerprint -> {yes, no, t}: your answers to alerts. Type-level (a model of gear), not a unit.
 function saveMem() {
   if (st.mode === 'demo') return;
   try {
@@ -1947,6 +2002,7 @@ function saveMem() {
     store.kbNot = JSON.stringify(mem.not); store.kbCop = JSON.stringify(mem.cop); store.kbPending = JSON.stringify(mem.pending); store.kbOwn = JSON.stringify(mem.own);
     store.kbFp = JSON.stringify(mem.fp); store.kbSpots = JSON.stringify(mem.spots.slice(-200)); store.kbNs = JSON.stringify(mem.ns);
     store.kbCand = JSON.stringify(mem.cand); store.kbNote = JSON.stringify(mem.note);
+    store.kbWatch = JSON.stringify(mem.watch);
   } catch (e) { toast('Phone memory could not be saved'); }
 }
 const LOCK_M = 400, r3 = x => Math.round(x * 1000) / 1000;
@@ -2007,7 +2063,11 @@ function together(n) {  // a different kind of police gear (Wi-Fi fleet box vs B
   const t = now(), other = n.bt ? st.lastWifiFleet : st.lastBtPolice;
   return !!other && t - other < 30000 && t - n.last < 30000;
 }
-function alertLevel(n) {  // 2 likely police gear, 1 possible, 0 none (board v3 sends a tier; older boards: from the kind)
+function alertLevel(n) {  // 2 likely police gear, 1 possible, 0 none. A watchlist rule: 2 for police, else 1.
+  const w = watchOn(n);
+  return Math.max(w ? (w.cat === 'police' ? 2 : 1) : 0, baseLevel(n));
+}
+function baseLevel(n) {  // board v3 sends a tier; older boards: from the kind
   if (mem.cop[n.id] && (fleetish(n) || n.kind === 'KNOWN-UNIT')) return 2;
   let base = n.tier != null && !isNaN(n.tier) ? n.tier : kindInfo(n.kind).cat === 'police' ? 2 : 0;
   if (base >= 2 && n.flags != null && !vehicleLike(n)) base = 1;  // fleet maker but its name shows: only "possible"
@@ -2039,8 +2099,9 @@ function whyWords(n) {
   if (n.drone) return ['broadcasts FAA Remote ID', ...droneWords(n)].join(' · ');
   if (n.bt) return (n.tier >= 2 ? 'Bluetooth ID only Axon police gear uses' : 'Axon / TASER Bluetooth ID: could be a TASER, camera or Axon gear')
     + ' · Bluetooth is heard only up close (about 30-100 ft)';
-  const w = [], up = upMinNow(n), fp = fpInfo(n);
-  if (mem.cop[n.id]) w.push(unitWords(n));
+  const w = [], up = upMinNow(n), fp = fpInfo(n), wr = watchOn(n);
+  if (wr) w.push(`on your watchlist: ${wr.label}`);
+  else if (mem.cop[n.id]) w.push(unitWords(n));
   if (n.kind === 'KNOWN-UNIT') w.push('caught from a faint signal before a clean one');
   if (together(n)) w.push('police Bluetooth gear heard at the same time');
   if (fp) w.push(`same fingerprint as ${fp.yes === 1 ? 'a cop' : fp.yes + ' cops'} you marked`);
@@ -2089,6 +2150,7 @@ function heard(id, r) {
   n.hist.push([t, r]);
   if (n.hist.length > 240) n.hist.shift();
   rec.heard(t, n, r, catOf(n));
+  if (mem.watch.length && n.kind && watchOn(n)) policeAlert(n);  // a board sends I once per network: watch rules check every sighting
   const g = here();  // where you were when it was first heard and when it was strongest (kept only while this page is open)
   if (g && g.acc <= 35 && t - g.t < 5000) {
     const p = {lat: g.lat, lon: g.lon, t, spd: mySpd(), spot: st.spotName, placement: st.placement || 0};
@@ -2144,6 +2206,21 @@ function onInfo(f) {
   if (isNew) n.first = now();
   if (alertLevel(n)) policeAlert(n);
   rec.info(now(), n, catOf(n), titleOf(n));
+}
+// N,id,hex: the network's broadcast name as hex bytes (firmware 9+). Sent once per network per connection; older boards never send it.
+const nameDec = new TextDecoder('utf-8', {fatal: false});
+function onName(f) {
+  const id = f[1], hx = (f[2] || '').trim();
+  if (!wifiId(id) || !/^[0-9a-f]+$/i.test(hx)) return;
+  const bytes = new Uint8Array(hx.length >> 1);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hx.substr(i * 2, 2), 16);
+  const name = nameDec.decode(bytes).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 64);
+  if (!name.trim()) return;
+  const n = getNet(id);
+  if (n.name === name) return;
+  n.name = name;
+  if (n.kind && watchRule(n)) policeAlert(n);  // the name can arrive after the I line: rules by name match now
+  if (!onName.t) onName.t = setTimeout(() => { onName.t = 0; render(); }, 200);
 }
 // A run belongs to one board boot and start tick. Rows can replay on reconnect.
 const labUI = {state:'', rows:new Map(), pending:0, stamp:0, sync:false};
@@ -2291,6 +2368,7 @@ function handleLine(line) {
     }
     case 'L': for (const e of line.slice(2).split('|')) { const p = e.split(':'); if (p.length === 2) heard(p[0], +p[1]); } break;
     case 'I': onInfo(f); break;
+    case 'N': onName(f); break;
     case 'B': {  // B,id,kind,rssi,rssi_max,heard,tier,addr_type: police-type Bluetooth gear (board v5)
       const n = getNet('b' + f[1]);
       n.bt = true; n.kind = 'bt:' + f[2]; n.tier = +f[6] || 0;
@@ -2406,6 +2484,8 @@ function speakAlways(text) {  // link problems are spoken even with Voice off, a
 }
 function quietReason(n) {
   if (mem.cop[n.id]) return '';
+  const wr = watchRule(n);
+  if (wr) return wr.action === 'mute' ? 'muted on your watchlist' : '';  // a watch rule is your explicit choice: no fixed-gear guesses
   if (mem.not[n.id]) return 'you said it is not a cop';
   // Uptime is a heuristic and can be unreliable for some devices.
   const upm = upMinNow(n);
@@ -2446,13 +2526,14 @@ function policeAlert(n) {
   if (prev && t - prev < 600000 && lvl <= (n.alertLvl || 0)) return;  // same gear again within 10 min: banner only
   alerted.set(n.id, t); n.alertLvl = lvl; n.dismissed = 0;
   rec.alert(t, n, lvl, '', catOf(n), titleOf(n));
-  lastAlarm = {t, title: titleOf(n), lvl};
+  const wr = watchOn(n);
+  lastAlarm = {t, title: wr ? 'Watchlist: ' + wr.label : titleOf(n), lvl};
   if (fpLevel(n) > (n.tier || 0) && n.ch) sendCmd(`FOCUS ${n.ch}`);  // learned match: tell the board to stay on its channel
   const why = whyWords(n);
   addEvent(`${lvl >= 2 || n.drone ? '' : 'Possible: '}${titleOf(n)}, ${nearOf(n)} (${n.rssi} dBm)${why ? ' · ' + why : ''}`, lvl >= 2 ? 'police' : 'warn');
   if (!keepCur) attention(n, lvl);
   play(lvl >= 2 ? 'police' : 'maybe');
-  speak(n.drone ? `Drone nearby${n.hgt > -1000 ? ', ' + Math.round(n.hgt * 3.281) + ' feet up' : ''}` : n.bt ? (lvl >= 2 ? 'Police body camera, close' : 'Possible Axon gear, close') : mem.cop[n.id] ? `Known police unit${mem.note[n.id] ? ', ' + mem.note[n.id] : ''}, ${nearWord(n.rssi)}` : lvl >= 2 ? `${titleOf(n).replace(/\(.*\)/, '')}, ${nearWord(n.rssi)}` : `Possible fleet gear, ${nearWord(n.rssi)}`);
+  speak(wr ? `Watchlist, ${wr.label}, ${nearWord(n.rssi)}` : n.drone ? `Drone nearby${n.hgt > -1000 ? ', ' + Math.round(n.hgt * 3.281) + ' feet up' : ''}` : n.bt ? (lvl >= 2 ? 'Police body camera, close' : 'Possible Axon gear, close') : mem.cop[n.id] ? `Known police unit${mem.note[n.id] ? ', ' + mem.note[n.id] : ''}, ${nearWord(n.rssi)}` : lvl >= 2 ? `${titleOf(n).replace(/\(.*\)/, '')}, ${nearWord(n.rssi)}` : `Possible fleet gear, ${nearWord(n.rssi)}`);
   learnSpot(n);
 }
 function updateAlert() {  // Drive hero: alert state, or all clear / link state when no alert
@@ -2464,8 +2545,10 @@ function updateAlert() {  // Drive hero: alert state, or all clear / link state 
   $('#hero').dataset.s = heroState(n, lvl);
   $('#alert').classList.toggle('maybe', lvl < 2);
   $('#alert').classList.toggle('stale', !live);
-  $('#aTag').textContent = n.drone ? 'DRONE NEARBY' : n.bt ? (lvl >= 2 ? 'POLICE BODY CAMERA / AXON GEAR' : 'POSSIBLE AXON / TASER GEAR') : mem.cop[n.id] ? `KNOWN POLICE UNIT${mem.note[n.id] ? ': ' + mem.note[n.id].toUpperCase() : ''}` : lvl >= 2 ? 'POLICE-STYLE GEAR' : 'POSSIBLE FLEET / WORK VEHICLE';
+  const wr = watchOn(n);
+  $('#aTag').textContent = wr ? `WATCHLIST: ${wr.label.toUpperCase()}` : n.drone ? 'DRONE NEARBY' : n.bt ? (lvl >= 2 ? 'POLICE BODY CAMERA / AXON GEAR' : 'POSSIBLE AXON / TASER GEAR') : mem.cop[n.id] ? `KNOWN POLICE UNIT${mem.note[n.id] ? ': ' + mem.note[n.id].toUpperCase() : ''}` : lvl >= 2 ? 'POLICE-STYLE GEAR' : 'POSSIBLE FLEET / WORK VEHICLE';
   $('#aTitle').textContent = titleOf(n);
+  $('#aName').textContent = n.name || '';
   setH($('#aWhy'), 0, whyWords(n).split(' · ').filter(Boolean).map(w => `<span>${esc(w)}</span>`).join(''));
   const tr = whereNow(n), th = turnHint(n), eff = n.bt ? n.rssi + 10 : n.rssi;  // Bluetooth sends ~10 dB weaker: same scale as nearOf
   $('#aNear').textContent = live ? nearOf(n) : 'was ' + nearOf(n);
@@ -2851,6 +2934,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function heroState(n, lvl) {
   if (n.drone) return 'drone';
   if (n.bt) return lvl >= 2 ? 'bt' : 'bt1';
+  if (watchOn(n)) return 'watch';
   if (mem.cop[n.id] || n.kind === 'KNOWN-UNIT') return 'known';
   return lvl >= 2 ? 'police' : 'maybe';
 }
@@ -2868,7 +2952,7 @@ function heroClear(t) {
 // Full-attention state for a new alarm: the hero pulses and the screen edge glows for ~5 s, then it stays solid and readable.
 function attention(n, lvl) {
   const hero = $('#hero'), body = document.body;
-  body.dataset.alv = lvl >= 2 ? 'r' : n.drone ? 'b' : 'a';
+  body.dataset.alv = watchOn(n) ? 'w' : lvl >= 2 ? 'r' : n.drone ? 'b' : 'a';
   hero.classList.remove('att'); body.classList.remove('alarm');
   void hero.offsetWidth;
   hero.classList.add('att'); body.classList.add('alarm');
@@ -2893,6 +2977,8 @@ function makeCard(n) {
   return el;
 }
 function memAction(n, what) {
+  if (what === 'watch' || what === 'mute') { wsForm({n, action: what}); return; }
+  if (what === 'wedit') { const r = watchRule(n); if (r) wsForm({rule: r}); return; }
   if (what === 'own') {
     if (n.flags & 1 || n.known & 0x60) n.mine = true;  // its ID changes every power-up: hide it for this drive only
     else mem.own[n.id] = now();
@@ -2918,11 +3004,12 @@ function updateCard(n, t) {
   el.classList.toggle('maybe', cat === 'maybe');
   el.classList.toggle('open', isOpen);
   const q = s => el.querySelector(s);
-  q('.title').textContent = titleOf(n);
+  const hid = !n.name && !n.bt && !n.drone && (n.kind === 'hidden' || !!(n.flags & 2));
+  q('.title').textContent = n.name || (hid ? '(hidden name)' : titleOf(n));
   setH(q('.sig'), 0, barsSvg(stale ? -100 : n.rssi, c.color) + `<b>${n.rssi}</b>`);
   q('.near').textContent = stale ? ago(t - n.last) : nearOf(n);
   const mk = maker(n), nameBit = n.kind === 'hidden' || (n.flags & 2) ? 'hidden name' : n.shape ? `name like ${n.shape}` : '';
-  q('.sub').textContent = [mk, nameBit].filter(Boolean).join(' · ') || c.label;
+  q('.sub').textContent = (n.name || hid ? [titleOf(n), mk] : [mk, nameBit]).filter(Boolean).join(' · ') || c.label;
   const pts = n.hist.filter(p => t - p[0] <= 120000);
   setH(q('.mini'), 0, pts.length > 1 && pts[pts.length - 1][0] - pts[0][0] >= 15000 ? `<path d="${sparkPath(pts, t - 120000, 120000, 56, 16, -100, -30)}" transform="translate(0 1)" fill="none" stroke="${c.color}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>` : '');
   const up = upMinNow(n), chips = [];
@@ -2939,6 +3026,8 @@ function updateCard(n, t) {
   if (isMine(n)) chips.push(['yours', 'with']);
   if (mem.cop[n.id]) chips.push([mem.note[n.id] ? `you marked: police ${mem.note[n.id]}` : 'you marked: police', 'hot']);
   if (mem.not[n.id]) chips.push(['you said: not a cop']);
+  const wr = watchRule(n);
+  if (wr) chips.push(wr.action === 'mute' ? ['muted'] : ['watch: ' + wr.label, 'watch']);
   setH(q('.chips'), 0, chips.map(([s, cl]) => `<span class="chip ${cl || ''}">${esc(s)}</span>`).join(''));
   const more = q('.more');
   more.hidden = !isOpen;
@@ -2957,6 +3046,7 @@ function updateCard(n, t) {
       ['Make', brandName(n.brand) ? brandName(n.brand) + ' (from the name)' : ''],
       ['Fleet maker', n.vendor ? `${FV_WORDS[n.vendor] || 'code ' + n.vendor} (from its maker ID)` : ''],
       ['Maker', mk || 'not shared'],
+      ['Network name', n.name ? `<span class="mono">${esc(n.name)}</span>` : hid ? '(hidden name)' : ''],
       ['Name', n.flags & 2 ? 'Hidden' : n.shape ? `<span class="mono">${esc(n.shape)}</span> (${n.slen} characters; A capital, a small letter, 9 digit)` : ''],
       ['Address', n.flags & 1 ? 'Private, changes over time (phones, mesh gear)' : n.kind ? 'Fixed (same every day)' : ''],
       ['On for', upWords(n)],
@@ -2980,10 +3070,11 @@ function updateCard(n, t) {
       ['Alert level', lvl ? ['', 'Possible fleet / work vehicle', 'Likely fleet / police gear'][lvl] + (why ? ': ' + why : '') : 'No alert'],
       ['Your answer', mem.cop[n.id] ? 'Police · ' + unitWords(n) : mem.not[n.id] ? 'Not a cop' : ''],
       ['Fingerprint', n.ieh ? `<span class="mono">${n.ieh}</span>` + (fp ? ` · your answers for this model: ${fp.yes} cop, ${fp.no} not` : '') : ''],
+      ['Watchlist', wr ? `${wr.action === 'mute' ? 'Muted' : 'Watching'}: ${wr.label} (${W_SCOPES[wr.scope]}, ${W_CATS[wr.cat] || 'Other'})` : ''],
       ['Quiet spots', quiet ? `${quiet} place${quiet === 1 ? '' : 's'} where it stays silent` : ''],
     ]],
   ];
-  const raw = new Set(['Name', 'ID', 'Fingerprint']);
+  const raw = new Set(['Network name', 'Name', 'ID', 'Fingerprint']);
   setH(more, 0,
     `<svg class="spark" viewBox="0 0 300 56" preserveAspectRatio="none"><path d="M0 ${56 - 30 / 70 * 56}H300" stroke="#2a3341" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` +
     `<path d="${pts.length ? sparkPath(pts, t - 120000, 120000, 300, 54, -100, -30) : ''}" transform="translate(0 1)" fill="none" stroke="${c.color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>` +
@@ -2992,7 +3083,8 @@ function updateCard(n, t) {
       return rows.length ? `<div class="grp"><h4>${h}</h4><dl>` + rows.map(([a, b]) => `<dt>${a}</dt><dd>${raw.has(a) ? b : esc(b)}</dd>`).join('') + '</dl></div>' : '';
     }).join('') +
     '<div class="hint">Signal graph: last 2 minutes; the dashed line is “very close”. Gear that turned on minutes ago is often in a vehicle.</div>' +
-    '<div class="memrow">' + (isMine(n) ? '<button class="btn small" data-mem="unown">Not mine, show it</button>' : '<button class="btn small" data-mem="own">This is mine, hide it</button>') +
+    '<div class="memrow">' + (wr ? '<button class="btn small" data-mem="wedit">Edit watch rule</button>' : scopesFor(n).length ?
+      '<button class="btn small" data-mem="watch">Watch this…</button><button class="btn small" data-mem="mute">Mute this…</button>' : '') + (isMine(n) ? '<button class="btn small" data-mem="unown">Not mine, show it</button>' : '<button class="btn small" data-mem="own">This is mine, hide it</button>') +
     (mem.not[n.id] || mem.cop[n.id] || (n.ieh && mem.fp[n.ieh]) || mem.lock.some(l => l.id === n.id) || mem.seen.some(x => x.id === n.id) ? '<button class="btn small danger" data-mem="forget">Forget what it learned</button>' : '') +
     '</div>');
 }
@@ -3209,6 +3301,7 @@ function renderBoard(t, all) {
     (s == null ? `<div class="bar"><i style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>` : `<small>${esc(s)}</small>`) + '</div>').join(''));
   for (const [sel, on] of [['#sndB', st.sound], ['#voiceB', st.voice]]) { $(sel).classList.toggle('on', on); $(sel).setAttribute('aria-checked', String(on)); }
   $('#spotB').textContent = '📍 ' + (st.spotName || 'Set spot');
+  renderWatch(t);
   // memory
   const ids = Object.keys(mem.cop).sort((a, z) => mem.cop[z] - mem.cop[a]), onBoard = new Set(knownIds());
   $('#copN').textContent = ids.length;
@@ -3237,6 +3330,195 @@ function renderBoard(t, all) {
     (window.KBRec ? row('Drive stats history', 'Aggregates only, kept on this phone for the Stats tab.', '<button class="btn small danger" data-act="hist">Clear</button>') : ''));
 }
 
+// ---------- watchlist: your own rules to alert on (or keep quiet about) a network ----------
+// Never Bluetooth, drones or phone hotspots (people's phones). Exact address only for fixed addresses: private ones change every power-on.
+const W_SCOPES = {dev: 'Exact address', oui: 'This MAC prefix (OUI)', name: 'Exact Wi-Fi name', contains: 'Name contains'};
+const W_CATS = {police: 'Police', fleet: 'Fleet', other: 'Other'};
+const fixedAddr = n => !(n.flags & 1);
+const hasOui = n => fixedAddr(n) && /^[0-9a-f]{6}$/i.test(n.oui || '') && n.oui !== '000000';
+const watchable = n => !!n && wifiId(n.id) && !n.bt && !n.drone && n.kind !== 'phone-hotspot';
+const ouiWords = v => String(v).toUpperCase().match(/../g).join(':');
+const isCopRule = r => r.scope === 'dev' && r.cat === 'police' && r.action === 'watch';
+function scopesFor(n) {
+  if (!watchable(n) || !n.kind) return [];
+  const s = [];
+  if (n.flags != null && fixedAddr(n)) s.push('dev');
+  if (hasOui(n)) s.push('oui');
+  if (n.name) s.push('name', 'contains');
+  return s;
+}
+function ruleHits(r, n) {
+  const v = String(r.value || '').trim().toLowerCase(), nm = String(n.name || '').trim().toLowerCase();
+  if (!r.on || !v) return false;
+  if (r.scope === 'dev') return fixedAddr(n) && n.id === v;
+  if (r.scope === 'oui') return hasOui(n) && n.oui.toLowerCase() === v;
+  if (r.scope === 'name') return !!nm && nm === v;
+  if (r.scope === 'contains') return !!nm && nm.includes(v);
+  return false;
+}
+function watchRule(n) {  // first enabled match wins; a mute rule beats watch rules for the same network
+  if (!mem.watch || !mem.watch.length || !watchable(n)) return null;
+  let first = null, mute = null;
+  for (const r of mem.watch) if (ruleHits(r, n)) { first = first || r; if (r.action === 'mute') { mute = r; break; } }
+  const r = mute || first, t = now();
+  if (r && n.last && t - n.last <= 10000) {  // hits: at most once per network per 10 min
+    const seen = n.wSeen || (n.wSeen = {});
+    if (!seen[r.uid] || t - seen[r.uid] >= 600000) { seen[r.uid] = t; r.hits = (r.hits || 0) + 1; r.last = t; saveMem(); }
+  }
+  return r;
+}
+function watchOn(n) { const r = watchRule(n); return r && r.action === 'watch' ? r : null; }
+function addCopRule(r) {  // police + exact address: the board also watches for it, faint signals included
+  const id = r.value;
+  if (!wifiId(id)) return;
+  const fresh = !mem.cop[id];
+  if (fresh) {
+    mem.cop[id] = now(); delete mem.not[id];
+    mem.lock = mem.lock.filter(l => l.id !== id); mem.seen = mem.seen.filter(l => l.id !== id);
+  }
+  if (!mem.note[id]) mem.note[id] = r.label.slice(0, 24);
+  const n = nets.get(id);
+  if (n) cacheChannel(n);
+  saveMem();
+  if (fresh) { syncKnown(true); addEvent(`Watchlist: ${r.label} is on the board's police list`, 'good'); }
+}
+function dropCopRule(id) {
+  if (mem.cop[id] && confirm("Also remove from the board's police list?")) memAction(nets.get(id) || {id}, 'forget');
+}
+// ----- watchlist sheet (full screen: used parked) -----
+const ws = {};
+function wsOpen(title, back) {
+  $('#wsT').textContent = title; $('#wsBack').hidden = !back;
+  $('#wsheet').hidden = false; document.body.classList.add('sheet');
+  $('#wsBody').scrollTop = 0;
+}
+function wsClose() { const s = $('#wsheet'); if (s) s.hidden = true; document.body.classList.remove('sheet'); ws.step = null; ws.n = null; }
+const netLine = n => [titleOf(n), maker(n), n.ch ? band(n.ch) + ' · ch ' + n.ch : ''].filter(Boolean).join(' · ');
+const nameOrHidden = n => n.name || (n.kind === 'hidden' || (n.flags & 2) ? '(hidden)' : '(name not sent)');
+function wsList() {
+  const t = now();
+  const xs = [...nets.values()].filter(n => n.last && t - n.last <= 60000 && scopesFor(n).length).sort((a, z) => z.rssi - a.rssi);
+  ws.step = 'list'; ws.mode = st.mode;
+  wsOpen('Add from what’s around now');
+  $('#wsBody').innerHTML = '<p class="whint">Wi-Fi heard in the last minute, strongest first. Tap one to watch or mute it. Phone hotspots, Bluetooth and drones are left out.' +
+    (st.mode === 'demo' ? ' <b>Demo: rules made now are thrown away when the demo stops.</b>' : '') + '</p>' +
+    '<button class="btn block" data-ws="refresh">Refresh list</button><div class="wslist">' +
+    (xs.map(n => `<button class="wsrow" data-id="${esc(n.id)}"><span class="wsn"><b>${esc(nameOrHidden(n))}</b><small>${esc(netLine(n))}</small></span>` +
+      `<span class="wsd">${n.rssi}<small>dBm</small></span></button>`).join('') ||
+      '<div class="empty-s">Nothing heard in the last minute. Connect to the board (or start the demo), then refresh.</div>') + '</div>';
+}
+function wsForm(o) {  // o: {n, action} from a network, {rule} to edit, {} to type one in
+  const n = o.n || null, r = o.rule || null;
+  Object.assign(ws, {step: 'form', n, edit: r ? r.uid : null, manual: !n && !r, mode: st.mode, back: !!o.back});
+  ws.scopes = r ? [r.scope] : n ? scopesFor(n) : ['oui', 'name', 'contains'];
+  ws.scope = r ? r.scope : ws.scopes[0] || null;
+  ws.vals = n ? {dev: n.id, oui: (n.oui || '').toLowerCase(), name: n.name || '', contains: n.name || ''} : {};
+  if (r) ws.vals[r.scope] = r.value;
+  ws.label = r ? r.label : n ? (n.name || titleOf(n)) : '';
+  const c = n && catOf(n);
+  ws.cat = r ? r.cat : c === 'police' ? 'police' : c === 'maybe' || c === 'transit' ? 'fleet' : 'other';
+  ws.action = r ? r.action : o.action === 'mute' ? 'mute' : 'watch';
+  wsOpen(r ? 'Edit rule' : ws.action === 'mute' ? 'Mute a network' : 'Add to Watchlist', ws.back);
+  wsDraw();
+}
+function wsGrab() { const v = $('#wsVal'), l = $('#wsLabel'); if (v && ws.scope) ws.vals[ws.scope] = v.value; if (l) ws.label = l.value; }
+function scopeHelp(s) {
+  const v = ws.vals[s] || '';
+  if (ws.manual) return {oui: 'First 6 hex digits of the address: every device from that maker line', name: 'The whole name, any letter case', contains: 'Any name with this text in it, e.g. FordPass'}[s];
+  return {dev: `ID ${v}: only this one device`, oui: (v ? ouiWords(v) : '') + ': every device from this maker line',
+    name: `“${v}” exactly, any letter case`, contains: 'Any name with the text below in it'}[s];
+}
+function wsDraw() {
+  const n = ws.n, sc = ws.scope, edit = !!ws.edit;
+  const editable = sc && (edit ? sc !== 'dev' : ws.manual || sc === 'contains');
+  const valLbl = {oui: 'Address prefix (6 hex digits)', name: 'Exact Wi-Fi name', contains: 'Text the name contains', dev: 'Address ID'}[sc] || '';
+  const seg = (k, list, cur) => '<div class="wseg">' + Object.entries(list).map(([v, w]) => `<button data-${k}="${v}" class="${v === cur ? 'on' : ''}">${w}</button>`).join('') + '</div>';
+  const hint = ws.action === 'mute' ? 'Mute: no alarm for it, even when it looks like police gear. Units you confirmed as police still alert.'
+    : ws.cat === 'police' ? 'Police: red alert with the siren.' + (sc === 'dev' ? ' It also goes on the board’s police list, so the board catches it from a faint signal.' : '')
+    : 'Amber alert with a chime.';
+  $('#wsBody').innerHTML = '<div class="wsf">' +
+    (n ? `<div class="wsnet"><b>${esc(nameOrHidden(n))}</b><small>${esc(netLine(n) + ' · ' + n.rssi + ' dBm')}</small></div>` : '') +
+    '<h4>Watch scope</h4>' +
+    (ws.scopes.length ? ws.scopes.map(s => `<button class="wopt${s === sc ? ' on' : ''}" data-scope="${s}"><b>${W_SCOPES[s]}</b><small>${esc(scopeHelp(s))}</small></button>`).join('')
+      : '<div class="empty-s">Nothing stable to watch on this one: its address changes and its name is hidden or not sent yet.</div>') +
+    (editable ? `<label class="wfield"><span>${valLbl}</span><input id="wsVal" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(ws.vals[sc] || '')}"` +
+      ` placeholder="${sc === 'oui' ? 'e.g. 00:30:44' : sc === 'name' ? 'e.g. FordPass 4410' : 'e.g. FordPass'}"></label>` : '') +
+    `<label class="wfield"><span>Label (shown and spoken on the alert)</span><input id="wsLabel" maxlength="32" autocomplete="off" value="${esc(ws.label || '')}" placeholder="e.g. Unit 12"></label>` +
+    '<h4>Category</h4>' + seg('wcat', W_CATS, ws.cat) +
+    '<h4>Action</h4>' + seg('wact', {watch: 'Watch', mute: 'Mute'}, ws.action) +
+    `<p class="whint">${esc(hint)}</p>` +
+    `<button id="wsSave" class="btn block big primary"${ws.scopes.length ? '' : ' disabled'}>${edit ? 'Save changes' : ws.action === 'mute' ? 'Mute' : 'Add to Watchlist'}</button></div>`;
+}
+function wsSave() {
+  wsGrab();
+  const sc = ws.scope;
+  if (!sc || ws.mode !== st.mode) { wsClose(); return; }
+  let v = String(ws.vals[sc] || '').trim();
+  if (sc === 'oui') { v = v.toLowerCase().replace(/[^0-9a-f]/g, ''); if (!/^[0-9a-f]{6}$/.test(v)) { toast('Enter the first 6 hex digits of the address, e.g. 00:30:44'); return; } }
+  if (sc === 'dev') { v = v.toLowerCase(); if (!wifiId(v) || (ws.n && !fixedAddr(ws.n))) { toast('Exact address only works for fixed addresses'); return; } }
+  if ((sc === 'name' || sc === 'contains') && !v) { toast('Type a name'); return; }
+  v = v.slice(0, 32);
+  const label = String(ws.label || '').trim().slice(0, 32) || (sc === 'oui' ? ouiWords(v) : sc === 'dev' ? 'Device ' + v : v);
+  let r = ws.edit && mem.watch.find(x => x.uid === ws.edit);
+  const old = r ? {...r} : null;
+  if (r) Object.assign(r, {value: v, label, cat: ws.cat, action: ws.action});
+  else { r = {uid: 'w' + now().toString(36) + Math.random().toString(36).slice(2, 6), scope: sc, value: v, label, cat: ws.cat, action: ws.action, on: true, t: now(), hits: 0, last: 0}; mem.watch.push(r); }
+  saveMem();
+  wsClose();
+  if (old && isCopRule(old) && !(isCopRule(r) && r.value === old.value)) dropCopRule(old.value);
+  if (isCopRule(r)) addCopRule(r);
+  const cur = alertId && nets.get(alertId);
+  if (cur && quietReason(cur)) { alertId = null; $('#alert').hidden = true; }  // a new mute clears its banner
+  addEvent(`Watchlist ${old ? 'rule changed' : r.action === 'mute' ? 'mute added' : 'rule added'}: ${label} (${W_SCOPES[sc]})`, 'good');
+  toast(r.action === 'mute' ? `Muted: ${label}` : `Watching: ${label}`);
+  render();
+}
+function renderWatch(t) {
+  $('#watchN').textContent = mem.watch.length;
+  $('#watchHelp').textContent = st.mode === 'demo' ? 'Demo: rules made now are thrown away when the demo stops.' :
+    'Pick a network around you, or type a name, to get an alert (or keep it quiet) whenever it shows up.';
+  setH($('#watchList'), 0, mem.watch.map(r => {
+    const val = r.scope === 'oui' && /^[0-9a-f]{6}$/.test(r.value) ? ouiWords(r.value) : r.scope === 'name' || r.scope === 'contains' ? '“' + r.value + '”' : r.value;
+    return `<div class="wrule${r.on ? '' : ' off'}"><div class="wr-t"><b>${esc(r.label)}<span class="wtag ${r.action === 'mute' ? 'mute' : 'watch'}">${r.action === 'mute' ? 'Mute' : 'Watch'}</span>` +
+      `<span class="wtag ${esc(r.cat)}">${W_CATS[r.cat] || 'Other'}</span></b>` +
+      `<small>${esc(W_SCOPES[r.scope] || r.scope)}: <span class="mono">${esc(val)}</span></small>` +
+      `<small>${plural(r.hits || 0, 'hit')} · ${r.last ? 'last seen ' + ago(t - r.last) : 'not seen yet'}${r.on ? '' : ' · disabled'}${isCopRule(r) && mem.cop[r.value] ? ' · on the board’s police list' : ''}</small></div>` +
+      `<div class="wact"><button class="btn" data-w="edit" data-uid="${esc(r.uid)}">Edit</button><button class="btn" data-w="toggle" data-uid="${esc(r.uid)}">${r.on ? 'Disable' : 'Enable'}</button>` +
+      `<button class="btn danger" data-w="del" data-uid="${esc(r.uid)}">Delete</button></div></div>`;
+  }).join('') || '<div class="empty-s">No rules yet. Example: watch a name like “FordPass”, or mute your neighbor’s router.</div>');
+}
+$('#wAddObs').onclick = () => wsList();
+$('#wAddMan').onclick = () => wsForm({});
+$('#wsX').onclick = wsClose;
+$('#wsBack').onclick = () => wsList();
+$('#wsBody').onclick = e => {
+  const row = e.target.closest('.wsrow');
+  if (row) { const n = nets.get(row.dataset.id); if (n) wsForm({n, back: true}); return; }
+  const b = e.target.closest('[data-scope],[data-wcat],[data-wact]');
+  if (b) {
+    wsGrab();
+    if (b.dataset.scope) ws.scope = b.dataset.scope;
+    if (b.dataset.wcat) ws.cat = b.dataset.wcat;
+    if (b.dataset.wact) ws.action = b.dataset.wact;
+    wsDraw(); return;
+  }
+  if (e.target.closest('[data-ws="refresh"]')) { wsList(); return; }
+  if (e.target.closest('#wsSave')) wsSave();
+};
+$('#watchList').onclick = e => {
+  const b = e.target.closest('[data-w]'), r = b && mem.watch.find(x => x.uid === b.dataset.uid);
+  if (!r) return;
+  if (b.dataset.w === 'edit') { wsForm({rule: r}); return; }
+  if (b.dataset.w === 'toggle') { r.on = !r.on; saveMem(); render(); return; }
+  if (b.dataset.w === 'del') {
+    if (!confirm(`Delete the watchlist rule “${r.label}”?`)) return;
+    mem.watch = mem.watch.filter(x => x !== r);
+    saveMem();
+    if (isCopRule(r)) dropCopRule(r.value);
+    render();
+  }
+};
+
 // ---------- demo (fake data, same code path as the board) ----------
 let demoTimer = null, demoTick = 0, demoMarks = 0, demoNets = [];
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -3247,7 +3529,9 @@ function demoNet(kind, extra) {
   const [w1, w2] = kind === 'wifi' ? pick(routers) : ['', ''];
   const shape = {wifi: pick(['AaaaaaAAA-9999', 'AAAAAA-9A', 'Aaaaa Aaaa', 'aaaaaaa99']), 'random-id': pick(['', 'Aaaaaaaa']), hidden: '',
     'phone-hotspot': pick(["Aaaa's aAaaaa", 'Aaaaaa Aaaaa 99']), 'car-hotspot': pick(['AaaaAAA_9999', 'AAAA_Aaaa_99A']), transit: 'AAAA Aaaa-Aa'}[kind] || '';
-  return Object.assign({id: hex(6), kind, ch: pick([1, 6, 11, 36, 44, 149, 157, 161]), base: -94 + Math.random() * 34, life: 15 + Math.random() * 90,
+  const name = {wifi: pick(['NETGEAR57', 'ATT-5G-2931', 'xfinitywifi', 'Starbucks WiFi', 'DIRECT-printer', 'TP-Link_4C1A', 'MySpectrumWiFi8e-2G', 'Linksys00412']),
+    'car-hotspot': pick(['myChevrolet 7543', 'FordPass 4410', 'myGMC 2208', 'Audi_MMI_8821']), transit: 'MetroBus WiFi', 'random-id': pick(['', 'eero', 'Google Nest'])}[kind] || '';
+  return Object.assign({id: hex(6), kind, name, ch: pick([1, 6, 11, 36, 44, 149, 157, 161]), base: -94 + Math.random() * 34, life: 15 + Math.random() * 90,
     born: demoTick, gen: pick(['wifi4', 'wifi5', 'wifi6', 'wifi6']), w1, w2, shape,
     up: kind === 'car-hotspot' || kind === 'phone-hotspot' ? Math.floor(Math.random() * 90) : Math.floor(Math.random() * 60000),
     flags: kind === 'random-id' || kind === 'phone-hotspot' ? 0x75 : kind === 'hidden' ? 0x76 : 0x7c, known: 0, akm: '82', sent: false,
@@ -3264,7 +3548,8 @@ let realMemory = null, demoEpoch = 0, savedSession;
 function startDemo() {
   if (st.mode !== 'off' || demoTimer) return;
   realMemory = mem;
-  mem = {channels:{},pending:false,lock:[],seen:[],not:{},cop:{},own:{},fp:{},ns:{},cand:{},note:{},spots:[]};
+  wsClose();
+  mem = {channels:{},pending:false,lock:[],seen:[],not:{},cop:{},own:{},fp:{},ns:{},cand:{},note:{},spots:[],watch:[]};
   savedSession = {spotName:st.spotName, iehIds:st.iehIds, ranges:st.ranges, lastBtPolice:st.lastBtPolice, lastWifiFleet:st.lastWifiFleet};
   Object.assign(st, {spotName:'',iehIds:{},ranges:[],lastBtPolice:0,lastWifiFleet:0});
   answered.clear(); alertId = null; hideChips();
@@ -3282,6 +3567,7 @@ function stopDemo(quiet) {
   if (!demoTimer) return;
   clearInterval(demoTimer); demoTimer = null; ++demoEpoch;
   rec.end(now(), 'demo');
+  wsClose();
   mem = realMemory; realMemory = null; Object.assign(st, savedSession);
   open.clear(); alerted.clear(); answered.clear(); hideChips();
   nets.clear(); $('#list').innerHTML = ''; st.board = {}; countHist.length = 0; alertId = null; lastAlarm = null;
@@ -3306,6 +3592,7 @@ function demoStep() {
     d.data = d.clients ? 5 + Math.floor(Math.random() * 400) : 0;
     lines.push(`I,${d.id},${d.ch},${r},${d.kind},${d.gen},${d.flags.toString(16)},${d.known.toString(16).padStart(4, '0')},${d.akm},${d.ch > 14 ? 2 : 0},108,US,100,${d.up},${d.shape.length},${d.flags & 1 ? '000000' : hex(6)},${r},${d.w1},${d.w2},` +
       `${d.tier},${d.vendor},${d.f2.toString(16).padStart(4, '0')},${d.sta},${d.util},${d.txp},${d.nss},${d.clients},${d.data},${d.ci.toString(16).padStart(2, '0')},${d.brand},${d.ieh},${d.shape}`);
+    if (d.name) lines.push(`N,${d.id},${[...new TextEncoder().encode(d.name)].map(b => b.toString(16).padStart(2, '0')).join('')}`);  // firmware 9: the network name
   }
   lines.forEach(handleLine);
   render();
