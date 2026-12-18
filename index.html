@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="10.0">
+<meta name="kbench-version" content="10.1">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -1732,7 +1732,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v10.0</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v10.1</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -1867,7 +1867,7 @@ body.testing{padding-bottom:24px}
       <div class="lrow"><div class="lt"><b>Alert sound</b><small>Siren for police-style gear, chime for possible</small></div><button id="sndB" class="switch" role="switch" aria-label="Alert sound"></button></div>
       <div class="lrow"><div class="lt"><b>Voice</b><small>Speaks what it heard and how close</small></div><button id="voiceB" class="switch" role="switch" aria-label="Voice"></button></div>
       <div class="lrow"><div class="lt"><b>Test sound &amp; board link</b><small>Plays the siren and pings the board</small></div><button id="testB" class="btn small">🔊 Test</button></div>
-      <div class="lrow" id="antRow"><div class="lt"><b>Antenna</b><small>Which antenna the board listens with</small></div><button id="antB" class="btn small">Antenna ?</button></div>
+      <div class="lrow" id="antRow"><div class="lt"><b>Antenna</b><small id="antSub">Which antenna the board listens with</small></div><button id="antTestB" class="btn small" hidden>Test 2 min</button><button id="antB" class="btn small">Antenna ?</button></div>
       <div class="lrow"><div class="lt"><b>Board spot</b><small>Where the board sits. Range numbers are kept per spot.</small></div><button id="spotB" class="btn small">📍 Board spot</button></div>
     </div>
 
@@ -1911,7 +1911,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v10.0 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v10.1 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
@@ -2079,8 +2079,11 @@ function here() { const g = st.gps; return g && now() - g.t < GPS_AGE && g.acc <
 
 // ---------- words ----------
 // Bluetooth gear sends ~10 dB weaker than a router, so the same reading means closer
-const nearOf = n => nearWord(n.bt ? n.rssi + 10 : n.rssi);
-const nearWord = r => r >= -50 ? 'right next to you' : r >= -60 ? 'very close' : r >= -70 ? 'close' : r >= -80 ? 'nearby' : r >= -88 ? 'far' : 'very far';
+// v10.1: the plug-in antenna hears everything stronger. Distance words subtract the gain the board measured for it
+// (ANT TEST), per band, so "close" still means close. 0 on the built-in antenna.
+const antOff = ch => st.board && st.board.ant === 'EXT' ? ((+ch > 14 ? st.board.ao5 : st.board.ao24) || 0) : 0;
+const nearOf = n => nearWord(n.bt ? n.rssi + 10 : n.rssi, n.bt ? 1 : n.ch);
+const nearWord = (r, ch) => (r -= antOff(ch || 1)) >= -50 ? 'right next to you' : r >= -60 ? 'very close' : r >= -70 ? 'close' : r >= -80 ? 'nearby' : r >= -88 ? 'far' : 'very far';
 const kindInfo = k => KIND[k] || {cat: 'router', name: 'Identifying…'};
 const band = ch => ch > 14 ? '5 GHz' : '2.4 GHz';
 const genWords = g => ({wifi6: 'Wi-Fi 6', wifi5: 'Wi-Fi 5', wifi4: 'Wi-Fi 4', old: 'Older Wi-Fi'})[g] || '';
@@ -2415,7 +2418,7 @@ function rangeControls() {
     labUI.pending || (busy && now()-labUI.stamp>5000) ? 'Tap Refresh' :
     busy ? 'Test active' : labUI.state==='DONE' ? 'Saved' : 'Parked only';
   document.body.classList.toggle('testing', busy);
-  for (const sel of ['#antB','#spotB']) $(sel).disabled = busy;
+  for (const sel of ['#antB','#antTestB','#spotB']) $(sel).disabled = busy;
 }
 function rangeResults() {
   const box = $('#rangeResults');
@@ -2516,11 +2519,15 @@ function handleLine(line) {
       if (f[1] === 'SYNC') ackSync(f);
       if (f[1] === 'NAMES') st.board.names = +f[2] || 0;
       if (f[1] === 'KNOWN') { const was = st.board.known; st.board.known = +f[2]; if (+f[2] && was !== +f[2]) addEvent(`Board remembers ${f[2]} police unit${+f[2] === 1 ? '' : 's'} you confirmed`, 'good'); }
-      if (f[1] === 'ANT') {
+      if (f[1] === 'ANT' && f[2] === 'LOOSE') antLoose();
+      else if (f[1] === 'ANT') {
         const was = st.board.ant;
-        st.board.ant = f[2]; antShow();
+        st.board.ant = f[2];
+        if ((f[3] || '') !== '') { st.board.ao24 = +f[3] || 0; st.board.ao5 = +f[4] || 0; }  // firmware 11: measured plug-in gain
+        antShow();
         if (was && was !== f[2]) addEvent(`Board switched to the ${f[2] === 'EXT' ? 'plug-in' : 'built-in'} antenna`, 'good');
       }
+      if (f[1] === 'ANTTEST') antTestLine(f);
       if (f[1] === 'BLE' && /^\d+$/.test(f[2] || '')) {
         st.board.bleDuty = +f[2];
         addEvent(`Board body-cam Bluetooth scan ${+f[2] ? 'on (' + f[2] + '%)' : 'off'}`, 'good');
@@ -2695,8 +2702,8 @@ function carRadios(t) {  // radios of police cars (alerting radio groups) heard 
 const loudest = ms => ms.reduce((a, m) => !a || m.rssi > a.rssi ? m : a, null);
 function carLine(g) {  // "Police car, 2 radios, close" / "2 police cars, nearest close"
   const t = now(), all = carRadios(t), k = new Set(all.map(n => n.car)).size;
-  if (k >= 2) return `${k} police cars, nearest ${nearWord(loudest(all).rssi)}`;
-  const best = loudest([...g.ids].map(id => nets.get(id)).filter(Boolean)), near = best ? nearWord(best.rssi) : '';
+  if (k >= 2) return `${k} police cars, nearest ${nearOf(loudest(all))}`;
+  const best = loudest([...g.ids].map(id => nets.get(id)).filter(Boolean)), near = best ? nearOf(best) : '';
   if (g.ids.size < 2 && g.single) return g.single;  // one radio: the usual line
   return `${g.lvl >= 2 ? 'Police car' : 'Possible police car'}${g.ids.size >= 2 ? ', ' + g.ids.size + ' radios' : ''}, ${near}`;
 }
@@ -2772,7 +2779,7 @@ function policeAlert(n) {
   addEvent(`${lvl >= 2 || n.drone ? '' : 'Possible: '}${titleOf(n)}, ${nearOf(n)} (${n.rssi} dBm)${why ? ' · ' + why : ''}`, lvl >= 2 ? 'police' : 'warn');
   if (!keepCur) attention(n, lvl);
   play(lvl >= 2 ? 'police' : 'maybe');
-  const line = n.adv ? `${n.name} nearby` : wr ? `Watchlist, ${wr.label}, ${nearWord(n.rssi)}` : n.probe ? `Device asking for ${n.name}, ${nearWord(n.rssi)}` : n.drone ? `Drone nearby${n.hgt > -1000 ? ', ' + Math.round(n.hgt * 3.281) + ' feet up' : ''}` : n.bt ? (lvl >= 2 ? 'Police body camera, close' : 'Possible Axon gear, close') : mem.cop[n.id] ? `Known police unit${mem.note[n.id] ? ', ' + mem.note[n.id] : ''}, ${nearWord(n.rssi)}` : lvl >= 2 ? `${titleOf(n).replace(/\(.*\)/, '')}, ${nearWord(n.rssi)}` : `Possible fleet gear, ${nearWord(n.rssi)}`;
+  const line = n.adv ? `${n.name} nearby` : wr ? `Watchlist, ${wr.label}, ${nearOf(n)}` : n.probe ? `Device asking for ${n.name}, ${nearOf(n)}` : n.drone ? `Drone nearby${n.hgt > -1000 ? ', ' + Math.round(n.hgt * 3.281) + ' feet up' : ''}` : n.bt ? (lvl >= 2 ? 'Police body camera, close' : 'Possible Axon gear, close') : mem.cop[n.id] ? `Known police unit${mem.note[n.id] ? ', ' + mem.note[n.id] : ''}, ${nearOf(n)}` : lvl >= 2 ? `${titleOf(n).replace(/\(.*\)/, '')}, ${nearOf(n)}` : `Possible fleet gear, ${nearOf(n)}`;
   if (g) {  // a fleet box with a known on-time: one line per car (the other radios usually arrive within a second)
     g.lead = n.id; g.alarmT = t; g.lvl = Math.max(g.lvl, lvl); g.said = 0; g.single = line;
     if (wr || mem.cop[n.id]) { g.said = 1; speak(line); } else carSay(g, 1200);
@@ -3697,8 +3704,8 @@ function updateCard(n, t) {
   const lvl = alertLevel(n), why = whyWords(n), fp = n.ieh && mem.fp[n.ieh], quiet = mem.lock.filter(l => l.id === n.id).length;
   const groups = [
     ['Signal', [
-      ['Now', stale ? `not heard for ${dur(t - n.last)}` : `${n.rssi} dBm, ${nearWord(n.rssi)}${trend(n) ? ' (' + trend(n) + ')' : ''}`],
-      ['Strongest', n.rmax > -128 ? `${n.rmax} dBm, ${nearWord(n.rmax)}` : ''],
+      ['Now', stale ? `not heard for ${dur(t - n.last)}` : `${n.rssi} dBm, ${nearOf(n)}${trend(n) ? ' (' + trend(n) + ')' : ''}`],
+      ['Strongest', n.rmax > -128 ? `${n.rmax} dBm, ${nearWord(n.bt ? n.rmax + 10 : n.rmax, n.bt ? 1 : n.ch)}` : ''],
       ['First heard', `${ago(t - n.first)} · in range for ${dur(n.last - n.first)}`],
       ['Band', n.ch ? `${band(n.ch)}, channel ${n.ch}${n.width != null ? ', ' + [20, 40, 80, 160][n.width] + ' MHz wide' : ''}` : ''],
       ['Beacon every', n.bint ? Math.round(n.bint * 1.024) + ' ms' : ''],
@@ -3788,7 +3795,7 @@ function render() {
     if (n.p0.placement !== n.pk.placement || n.bt || n.drone) { n.rangeDone = true; continue; }
     n.rangeDone = true;
     const lvl = alertLevel(n);
-    if (!lvl && !(n.pkR >= -70)) continue;  // only close passes count for ordinary networks
+    if (!lvl && !(n.pkR - antOff(n.ch) >= -70)) continue;  // only close passes count for ordinary networks (v10.1: same distance on either antenna)
     const d = distM(n.p0, n.pk);
     if (d < 30 || n.pk.spd == null || n.pk.spd < 2) continue;  // you didn't drive toward it: no range reading
     const ft = Math.round(d * 3.281 / 10) * 10;
@@ -3861,8 +3868,9 @@ function drawStrip(t, all) {
   const cops = all.filter(n => t - n.last <= STRIP && !isMine(n) && ['police', 'maybe'].includes(catOf(n)) && alertLevel(n) > 0)
     .sort((a, z) => alertLevel(z) - alertLevel(a) || z.last - a.last).slice(0, 6);
   let p = grid(HP) + `<line class="ax" x1="0" x2="${W}" y1="${HP - .5}" y2="${HP - .5}"/>`;
+  const ao = Math.round((antOff(1) + antOff(149)) / 2);  // guide lines follow the plug-in antenna's gain
   for (const [r, w] of [[-85, 'far'], [-70, 'close'], [-55, 'very close']]) {
-    const y = yP(r).toFixed(1);
+    const y = yP(r + ao).toFixed(1);
     p += `<line class="gl" x1="0" x2="${W}" y1="${y}" y2="${y}"/><text class="gt" x="2" y="${(+y - 4).toFixed(1)}">${w}</text>`;
   }
   let best = null;
@@ -3885,7 +3893,7 @@ function renderNearby(t, all, active) {
   setH($('#split'), 0, `<div><b>${b.a24 ?? 0}</b><span>2.4 GHz</span></div><div><b>${b.a5 ?? 0}</b><span>5 GHz</span></div>` +
     `<div><b>${newMin}</b><span>new / min</span></div><div><b>${all.length}</b><span>this session</span></div>`);
   const best = active.filter(n => !n.ride && !isMine(n)).reduce((a, n) => !a || n.rssi > a.rssi ? n : a, null);
-  $('#closest').innerHTML = m === 'off' && !all.length ? '' : (best ? `Closest: <b>${esc(titleOf(best))}</b>, ${nearWord(best.rssi)}` : 'Closest: nothing yet') +
+  $('#closest').innerHTML = m === 'off' && !all.length ? '' : (best ? `Closest: <b>${esc(titleOf(best))}</b>, ${nearOf(best)}` : 'Closest: nothing yet') +
     (b.bleDuty != null && !isNaN(b.bleDuty) ? ` · Bluetooth ${b.bleDuty ? 'listening' : 'off'}` : '');
   const makes = new Map(); let cars = 0, phones = 0;
   for (const n of all) {
@@ -4440,18 +4448,63 @@ document.querySelectorAll('[data-ans]').forEach(b => {
 });
 $('#sndB').onclick = () => { st.sound = !st.sound; store.kbSound = st.sound ? '1' : '0'; audioUnlock(); if (st.sound) play('maybe'); render(); };
 function antShow() {
-  const a = st.board && st.board.ant;
+  const a = st.board && st.board.ant, at = st.board && st.board.antTest, t = now();
   $('#antB').textContent = a === 'EXT' ? 'Plug-in ⇄' : a === 'INT' ? 'Built-in ⇄' : 'Antenna ?';
   $('#antB').hidden = !a;  // only boards with the antenna switch report it
   $('#antRow').hidden = !a;
+  const run = at && at.end && t < at.end + 15000;
+  $('#antTestB').hidden = !a || !(+st.board.fw >= 11);
+  $('#antTestB').textContent = run ? `Testing ${Math.max(0, Math.ceil((at.end - t) / 1000))} s` : 'Test 2 min';
+  $('#antSub').textContent = run ? 'Switching antennas every stop and comparing each network…' : at && at.res ? at.res
+    : a === 'EXT' ? `Plug-in antenna${st.board.ao24 || st.board.ao5 ? ` (+${st.board.ao24 || 0} dB 2.4 GHz, +${st.board.ao5 || 0} dB 5 GHz)` : ''}` : 'Which antenna the board listens with';
+}
+// v10.1 (firmware 11): ANT TEST compares the two antennas on every network it hears and keeps the better one.
+let antTimer = null;
+function antTestLine(f) {
+  const b = st.board;
+  if (f[2] === 'START') {
+    b.antTest = {end: now() + (+f[3] || 120) * 1000};
+    clearInterval(antTimer); antTimer = setInterval(() => { antShow(); if (!b.antTest || !b.antTest.end || now() > b.antTest.end + 15000) { clearInterval(antTimer); antShow(); } }, 1000);
+    antShow(); return;
+  }
+  if (f[2] === 'BUSY') { toast('An antenna test is already running'); return; }
+  if (f[2] === 'ERR') { toast('The board could not start the test. Try again.'); return; }
+  const v = +f[2], d24 = +f[3], d5 = +f[4], p24 = +f[5], p5 = +f[6], nI = +f[7], nE = +f[8];
+  const gains = [p24 >= 3 ? `${d24 >= 0 ? '+' : ''}${d24} dB on 2.4 GHz` : '', p5 >= 3 ? `${d5 >= 0 ? '+' : ''}${d5} dB on 5 GHz` : ''].filter(Boolean);
+  const ds = [p24 >= 3 ? d24 : null, p5 >= 3 ? d5 : null].filter(x => x != null), dm = ds.length ? Math.max(...ds) : 0;
+  const mult = Math.pow(10, Math.max(0, dm) / 30);  // road rule: 30 dB per tenfold distance
+  const heard = `It heard ${nE} networks, the built-in heard ${nI}.`;
+  const text = v === 1 ? `Plug-in antenna wins${gains.length ? ': ' + gains.join(', ') : ''}. ${heard}${dm >= 3 ? ` About ${mult.toFixed(1)}× the warning distance in town.` : ''} Board now uses it.`
+    : v === 2 ? `Built-in antenna did better here${gains.length ? ' (plug-in ' + gains.join(', ') + ')' : ''}. ${heard} Check the plug-in faces forward and stands upright.`
+    : v === 3 ? `Not enough Wi-Fi here to compare (${nI + nE} networks). Try again near houses or shops.`
+    : v === 4 ? `The plug-in antenna hears almost nothing (${nE} networks vs ${nI}). Is its cable clicked onto the board? Staying on the built-in antenna.`
+    : `Antenna test finished (${f[2]}).`;
+  b.antTest = {res: text};
+  clearInterval(antTimer);
+  antShow();
+  addEvent(text, v === 1 ? 'good' : 'warn');
+  toast(text);
+  speak(v === 1 && dm >= 1 ? `Antenna test done. Plug-in antenna is ${dm} decibels stronger.` : v === 1 ? 'Antenna test done. Using the plug-in antenna.' : 'Antenna test done. Staying on the built-in antenna.');
+}
+function antLoose() {
+  const m = 'Plug-in antenna stopped hearing, so the board switched back to its built-in antenna. Check the small gold connector on the board.';
+  st.board.antTest = {res: m};
+  addEvent(m, 'warn'); toast(m);
+  speakAlways('Antenna problem. Check the antenna plug.');
+  antShow();
 }
 antShow();
 $('#antB').onclick = () => {  // A/B test: switch the board between its chip antenna and the IPEX socket (saved on the board)
   const a = st.board && st.board.ant;
   if (!a) { toast('Connect to the board first (needs board firmware from Dec 16 or later)'); return; }
   const next = a === 'EXT' ? 'INT' : 'EXT';
-  if (next === 'EXT' && !confirm('Switch to the plug-in antenna? Only do this with an antenna plugged into the board, or it will hear almost nothing.')) return;
+  if (next === 'EXT' && !confirm('Switch to the plug-in antenna? Only do this with an antenna plugged into the board, or it will hear almost nothing.' + (+st.board.fw >= 11 ? ' (Test 2 min picks the better one for you and measures it.)' : ''))) return;
   sendCmd('ANT ' + next);
+};
+$('#antTestB').onclick = () => {
+  if (!st.board || !(+st.board.fw >= 11)) { toast('Update the board to firmware 11 first'); return; }
+  if (!confirm('Test the antennas for 2 minutes? The board switches between its built-in and plug-in antenna many times a second, compares every network it hears, and keeps the better one. Best parked near houses or shops, antenna where it will ride. Alerts keep working.')) return;
+  sendCmd('ANT TEST 120');
 };
 let linkTest = null;
 function cancelLinkTest() {
