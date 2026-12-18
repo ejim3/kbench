@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d10">
 <title>KBench Live</title>
-<meta name="kbench-version" content="7.1">
+<meta name="kbench-version" content="8.0">
 <style>
 :root{--bg:#0b0d10;--card:#151a21;--card2:#1d232c;--line:#28303b;--text:#eaf0f7;--muted:#8e9aaa;--good:#3ddc84;--warn:#ffb020;--bad:#ff4d4f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -110,6 +110,24 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(11,13,16
   font-weight:700;padding:10px 16px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.5);max-width:92vw;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.show{opacity:1}
 #fpList div{padding:3px 0}#fpList button{margin-left:6px;padding:2px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);font-size:12px}
+#rangeLab summary{font-size:17px;font-weight:700;cursor:pointer}
+#rangeBadge{float:right;color:#77bbff;font-size:14px}
+#rangeLab p{font-size:14px;color:#b2c3d3}
+#rangeLab .warn{color:var(--warn)}
+#rangeState{margin:14px 0;color:#96c8ff;font-weight:600}
+#rangeProgress{width:100%;accent-color:var(--good)}
+.rangeControls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.rangeControls label{font-size:13px;color:var(--muted)}
+#rangeLab select,#rangeOther{font-size:16px;display:block;width:100%;border-radius:8px;background:#242f40;color:white;padding:8px;border:1px solid var(--line)}
+#rangeOther{margin-bottom:12px}
+#rangeLab :disabled{opacity:.55}
+#rangeFind{border-color:#378fea;background:#1b3049}
+#rangeStop{border-color:#d39939;color:#ffc472}
+#rangeResults:not(:empty){margin:14px 0;background:#0d141e;border-radius:12px;padding:14px}
+.rangeStat{margin:10px 0;display:grid;grid-template-columns:1fr auto;font-variant-numeric:tabular-nums}
+.rangeStat b{color:var(--good)}
+.rangeStat small{grid-column:1/-1;color:var(--muted)}
+body.testing main>:not(#rangeLab),body.testing footer{display:none!important}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -128,7 +146,7 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(11,13,16
 </header>
 <main>
   <section id="start" class="panel">
-    <h1>KBench Live · v7.1</h1>
+    <h1>KBench Live · v8.0</h1>
     <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
     <button id="connectBig" class="bigbtn">Connect to the board</button>
     <button id="demoBtn" class="ghost">Try the demo (fake data)</button>
@@ -136,6 +154,31 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(11,13,16
     <p class="tiny">Keep this page on screen while driving; the iPhone pauses it in the background. The board keeps recording either way.</p>
   </section>
 
+  <details class="panel" id="rangeLab" hidden>
+    <summary>Range test <span id="rangeBadge">Parked only</span></summary>
+    <p id="rangeHelp">Turn on your own <b>KBench-Test</b> hotspot. Start near it, then keep the board powered as you move to each test spot. No Wi-Fi connection needed.</p>
+    <div id="rangeState" role="status"></div>
+    <progress id="rangeProgress" max="120" value="0" hidden></progress>
+    <div class="rangeControls">
+      <button id="rangeFind" class="ghost">Find source</button>
+      <label>Separation
+        <select id="rangeFeet">
+          <option value="0">Near source</option>
+          <option value="100">100 ft</option>
+          <option value="350">350 ft</option>
+          <option value="660">660 ft</option>
+          <option value="1320">1,320 ft</option>
+          <option value="1">Other distance</option>
+        </select>
+      </label>
+    </div>
+    <input id="rangeOther" aria-label="Other distance in feet" inputmode="numeric" placeholder="Measured feet, 1–5000" type="number" min="1" max="5000" hidden>
+    <button id="rangeRun" class="bigbtn" disabled>Run comparison · 2 min</button>
+    <button id="rangeStop" class="ghost" hidden>Stop and resume normal scanning</button>
+    <div id="rangeResults"></div>
+    <p class="tiny" id="rangeHint">Hold still during each run. Drive alerts and GPS logging pause while testing. Keep this page open. The board saves each finished block.</p>
+    <button id="rangeRead" class="ghost">Refresh from board</button>
+  </details>
   <section id="alert" hidden>
     <div class="a-top"><span class="a-tag" id="aTag">POLICE-STYLE GEAR</span><button id="aClose" aria-label="Dismiss">✕</button></div>
     <div id="aTitle"></div>
@@ -475,18 +518,123 @@ function onInfo(f) {
   if (isNew) n.first = now();
   if (alertLevel(n)) policeAlert(n);
 }
+// A run belongs to one board boot and start tick. Rows can replay on reconnect.
+const labUI = {state:'', rows:new Map(), pending:0, stamp:0, sync:false};
+function rangeBusy() { return ['FIND','SCAN','FIXED'].includes(labUI.state); }
+function rangeSend(cmd) {
+  if (st.mode !== 'live' || +st.board.fw < 8 || !sendCmd(cmd)) return;
+  labUI.pending = now();
+  rangeControls();
+}
+function rangeControls() {
+  const online = st.mode === 'live' && +st.board.fw >= 8;
+  $('#rangeLab').hidden = !online;
+  const waiting = labUI.pending && now() - labUI.pending < 4000;
+  const busy = online && rangeBusy();
+  const locked = !!(waiting || busy);
+  $('#rangeFind').disabled = locked || !!transfer;
+  $('#rangeFeet').disabled = $('#rangeOther').disabled = locked;
+  $('#rangeRun').hidden = busy;
+  $('#rangeRun').disabled = locked || !!transfer || !['READY','DONE'].includes(labUI.state);
+  $('#rangeStop').hidden = !busy;
+  $('#rangeHelp').hidden = busy;
+  $('#rangeRead').disabled = !!waiting;
+  $('#rangeProgress').hidden = !busy;
+  $('#rangeBadge').textContent = waiting ? 'Waiting…' :
+    labUI.pending || (busy && now()-labUI.stamp>5000) ? 'Tap Refresh' :
+    busy ? 'Test active' : labUI.state==='DONE' ? 'Saved' : 'Parked only';
+  document.body.classList.toggle('testing', busy);
+  for (const sel of ['#antB','#spotB']) $(sel).disabled = busy;
+}
+function rangeResults() {
+  const box = $('#rangeResults');
+  const rows = Array.from(labUI.rows.values()).filter(r=>r[1]===labUI.boot && r[2]===labUI.id);
+  if (!rows.length) {
+    box.textContent = labUI.saved ? 'Waiting for saved blocks. Tap Refresh if missing.' : '';
+    return;
+  }
+  const done = rows.length===4 && labUI.state==='DONE';
+  const risk = rows.some(r=>r[15]||r[16]||r[18]) || rows.some(r=>r[17]!==rows[0][17]);
+  const heading = done ? 'Saved on board' : rows.length+' of 4 blocks saved';
+  let txt = '<strong>'+heading+' · '+(rows[0][3] ? rows[0][3]+' ft' : 'Near source')+'</strong>';
+  for (const fixed of [false,true]) {
+    const group = rows.filter(r=>[2,3].includes(r[6])===fixed);
+    if (!group.length) continue;
+    const total = col=>group.reduce((s,r)=>s+r[col],0);
+    const gap = Math.max(...group.map(r=>r[9]));
+    txt+='<div class="rangeStat"><span>'+(fixed?'Fixed':'Scan')+'</span><b>'+total(10)+' / '+group.length*10+'</b><small>'+total(7)+' beacons · '+(gap/1000).toFixed(1)+' s max gap</small></div>';
+  }
+  txt+='<p>Score shows 3-second windows with a beacon. Each mode gets 20 windows per full run.</p>';
+  if (risk) txt+='<p class="warn">Link change, channel error or dropped frames. Repeat this run.</p>';
+  else if (done && !rows.some(r=>r[7])) txt+='<p class="warn">No beacons. Check that the source stayed on and repeat near it.</p>';
+  else if (!done && !rangeBusy()) txt+='<p>Incomplete comparison. Find the source and repeat.</p>';
+  if (rows.length < labUI.saved) txt+='<p>Missing results. Tap Refresh.</p>';
+  box.innerHTML=txt;
+}
+function rangeLine(f) {
+  if (st.mode!=='live' || !(+st.board.fw>=8)) return;
+  if (f[0]==='R') {
+    if (f.length!==21 || !f.slice(1).every(x=>/^-?\d+$/.test(x))) return;
+    const r=f.map(Number);
+    if (r[1]!==labUI.boot || r[2]!==labUI.id || r[6]<1 || r[6]>4) return;
+    labUI.rows.set(r[6],r);
+    rangeResults(); return;
+  }
+  if (f.length!==11 || !f.slice(2).every(x=>/^\d+$/.test(x)) || +f[10]!==+st.board.boot) return;
+  const [,state]=f, [ch,bi,block,left,count,id,feet,saved,boot]=f.slice(2).map(Number);
+  if (labUI.boot!==boot || labUI.id!==id) labUI.rows.clear();
+  Object.assign(labUI,{state,boot,id,saved,pending:0,stamp:now()});
+  const source=(ch>14?'5':'2.4')+' GHz · ch '+ch;
+  const msg={
+    IDLE:'Tap Find source while near your hotspot.',
+    FIND:'Looking for KBench-Test · '+left+' s left · '+count+' beacons',
+    READY:'Ready · '+source+'. Choose your distance, then run.',
+    MISSING:'Source not found twice. Check the exact name, move closer or switch the hotspot band.',
+    CHANNEL:'Unsupported primary channel. Change the hotspot band, then find again.',
+    CHANGED:'Source changed or multiple sources found. Use one stable hotspot and find again.',
+    FIND_FIRST:'Find the source near the hotspot first.',
+    STOPPED:'Stopped. Normal scanning resumed.',
+    SCHEDULE:'Restart the board to restore the default timing.',
+    TUNE:'Radio could not hold the channel. Restart the board.',
+    STORAGE:'Board storage unavailable. Back up the log before continuing.',
+    DONE:'Complete · '+source+'. Normal scanning resumed.'
+  };
+  $('#rangeState').textContent=msg[state] || (rangeBusy() ?
+    'Block '+block+'/4 · '+(state==='FIXED'?'Fixed':'Scan')+' · '+Math.min(30,left)+' s left · '+count+' beacons' : 'Tap Refresh.');
+  if (rangeBusy()) {
+    $('#rangeLab').open = true;
+    $('#rangeProgress').value = state==='FIND' ? (15-Math.min(15,left))*8 : block*30-Math.min(30,left);
+  }
+  if (labUI.sync && !rangeBusy()) { labUI.sync=false; syncKnown(); }
+  rangeControls(); rangeResults();
+}
+$('#rangeFind').onclick=()=>rangeSend('LAB FIND');
+$('#rangeRead').onclick=()=>rangeSend('LAB?');
+$('#rangeStop').onclick=()=>rangeSend('LAB STOP');
+$('#rangeFeet').onchange=()=>{ $('#rangeOther').hidden=$('#rangeFeet').value!=='1'; };
+$('#rangeRun').onclick=()=>{
+  const custom=$('#rangeFeet').value==='1';
+  const value=custom ? $('#rangeOther').value : $('#rangeFeet').value;
+  if (!/^\d{1,4}$/.test(value) || +value>5000 || (custom && +value<1)) {toast('Enter a distance from 1 to 5000 feet.');return;}
+  rangeSend('LAB RUN '+Number(value));
+};
 function handleLine(line) {
   if (line.length < 2 || line[1] !== ',') return;  // readable greeting or help text
   const f = line.split(','), t = now();
   st.lastData = t;
   switch (line[0]) {
+    case 'X': case 'R': rangeLine(f); break;
     case 'H':
       st.board.fw = f[2]; st.board.boot = f[3]; st.board.proto = +f[5] || 2;
       st.board.ant = f[6] || ''; antShow();
       st.board.known = +f[7] || 0;
       // A new or incomplete profile must never replace a larger list, even after a new answer.
       st.board.partial = knownIds().length < st.board.known && mem.pending?.from !== st.board.known;
-      syncKnown();
+      if (+st.board.fw >= 8 && st.mode==='live') {
+        labUI.sync=true;
+        labUI.state='';
+        rangeControls();
+      } else syncKnown();
       break;
     case 'A':
       if (f[1] === 'SYNC') ackSync(f);
@@ -1120,6 +1268,7 @@ function updateCard(n, t) {
 }
 
 function render() {
+  rangeControls();
   const t = now(), b = st.board, m = st.mode;
   // header
   const conn = $('#conn');
