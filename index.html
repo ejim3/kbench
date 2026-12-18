@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="11.1">
+<meta name="kbench-version" content="11.2">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -2588,7 +2588,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v11.1</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v11.2</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -2768,7 +2768,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v11.1 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v11.2 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
@@ -5336,7 +5336,7 @@ document.querySelectorAll('[data-ans]').forEach(b => {
     pressed = null;
     if (!id || answered.has(id) || !nets.has(id)) return;
     const word = code === 1 ? 'alert' : code === 5 ? 'not cop' : 'unseen';
-    const sid = id.startsWith('q:') ? 'q:' + id.slice(2).replace(/[^\w:.-]/g, '_') : id;  // probe names can hold spaces
+    const sid = id.startsWith('q:') ? 'probe' : id;  // a name request stays type-level: the requested network name never goes to the board log
     if (!sendCmd(`MARK ${code} ${word} ${sid}`.slice(0, 29))) { toast('Not connected.'); return; }
     answered.add(id);
     rec.answer(now(), nets.get(id), code);
