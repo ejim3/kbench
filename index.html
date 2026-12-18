@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="9.3">
+<meta name="kbench-version" content="9.3.1">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -2778,13 +2778,13 @@ async function openGatt() {
   endSync(); st.board = {};
   setMode('connecting');
   try {
-    const server = await gattStep(st.device.gatt.connect(), 12000, 'Connecting');
-    const svc = await gattStep(server.getPrimaryService(NUS), 8000, 'Finding the board service');
-    st.tx = await gattStep(svc.getCharacteristic(TX_UUID), 8000, 'Opening the data channel');
-    st.rx = await gattStep(svc.getCharacteristic(RX_UUID), 8000, 'Opening the command channel');
+    const server = await gattStep(st.device.gatt.connect(), 25000, 'Connecting');
+    const svc = await gattStep(server.getPrimaryService(NUS), 20000, 'Finding the board service');
+    st.tx = await gattStep(svc.getCharacteristic(TX_UUID), 20000, 'Opening the data channel');
+    st.rx = await gattStep(svc.getCharacteristic(RX_UUID), 20000, 'Opening the command channel');
     st.tx.removeEventListener('characteristicvaluechanged', onNotify);
     st.tx.addEventListener('characteristicvaluechanged', onNotify);
-    await gattStep(st.tx.startNotifications(), 8000, 'Starting the data stream');
+    await gattStep(st.tx.startNotifications(), 20000, 'Starting the data stream');
   } catch (e) {
     try { st.device.gatt.disconnect(); } catch (_) {}
     throw e;
@@ -3903,9 +3903,9 @@ addEvent('Page loaded');
 setInterval(render, 1000);
 // 9.3: connected but nothing arriving for 15 s: drop the link and let the reconnect loop start it fresh.
 setInterval(() => {
-  if (st.mode !== 'live' || st.kicked || now() - st.lastData < 15000 || !st.device) return;
+  if (st.mode !== 'live' || st.kicked || now() - st.lastData < 25000 || !st.device) return;
   st.kicked = true;
-  addEvent('No data from the board for 15 s, reconnecting', 'warn');
+  addEvent('No data from the board for 25 s, reconnecting', 'warn');
   try { st.device.gatt.disconnect(); } catch (_) { onDisconnected(); }
 }, 2000);
 if (/[?&]demo\b/.test(location.search)) demoGo();
