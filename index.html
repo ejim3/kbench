@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="11.3">
+<meta name="kbench-version" content="11.4">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -1757,6 +1757,11 @@ body.testing{padding-bottom:24px}
 #mapView .mp-actions .btn{flex:1 1 200px}
 #mapView .mp-danger{color:var(--police);border-color:rgba(255,77,94,.45)}
 #mapView .mp-note{color:var(--faint);font-size:12px;margin:8px 4px 24px}
+#mapView .mp-sync{margin:16px 0 0}
+#mapView .mp-syncrow{display:flex;gap:8px;margin-top:6px}
+#mapView .mp-syncrow input{flex:1 1 auto;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid #2a3140;background:#0e1117;color:inherit}
+#mapView .mp-syncrow .btn{flex:0 0 auto}
+#mapView .mp-ctl button.on{color:#4da3ff}
 </style>
 <script id="kbmap-js">
 /* KBMap: your drive history map for KBench Live. Plain script, defines only window.KBMap.
@@ -2081,6 +2086,28 @@ body.testing{padding-bottom:24px}
       var p = mode === 'idb' && add.length ? idbDo(db, function (s) { add.forEach(function (d) { s.put(d); }); }) : Promise.resolve(mode === 'ls' ? lsWrite() : 0);
       return p.then(function () { return add.length; });
     }
+    // Past drives from the PC: the page `kb2map.py serve` shows on the home Wi-Fi sends the history to this tab. Only pages
+    // on this phone's own network (private addresses) are listened to, and they can only add drives, never change or erase.
+    function lanOrigin(origin) {
+      var m = /^http:\/\/([\d.]+|localhost)(:\d+)?$/.exec(origin || '');
+      if (!m) return false;
+      var h = m[1];
+      return h === 'localhost' || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h);
+    }
+    try {
+      window.addEventListener('message', function (e) {
+        var d = e.data;
+        if (!d || d.kind !== 'kbench-map' || !lanOrigin(e.origin)) return;
+        importData(d).then(function (n) {
+          try { e.source && e.source.postMessage({kind: 'kbench-map-done', added: n, total: drives.length}, e.origin); } catch (_) {}
+          if (opts.toast) opts.toast(n ? 'Added ' + n + ' drive' + (n === 1 ? '' : 's') + ' from your PC' : 'Your map already has every drive from the PC');
+          if (opts.onSync) opts.onSync(n);
+        }).catch(function (err) {
+          try { e.source && e.source.postMessage({kind: 'kbench-map-done', error: err.message}, e.origin); } catch (_) {}
+        });
+      });
+    } catch (e) {}
+
     function eraseAll() {
       cur = null; drives = [];
       rebuild();
@@ -2095,7 +2122,7 @@ body.testing{padding-bottom:24px}
       exportData: exportData, importData: importData, eraseAll: eraseAll,
       info: function () { return {drives: agg.drives, miles: agg.m / 1609.34, hours: agg.ms / 3600000, cells: agg.cells.size, events: agg.ev.length, storage: mode, error: loadErr}; },
       onChange: function (f) { onChange.push(f); }, get ver() { return ver; }, _agg: function () { return agg; }, _drives: function () { return drives; }};
-    api.mount = function (el) { return mountUi(api, el, {now: now, here: here, speak: opts.speak, toast: opts.toast}); };
+    api.mount = function (el) { var u = mountUi(api, el, {now: now, here: here, speak: opts.speak, toast: opts.toast}); opts.onSync = function () { u.synced(); }; return u; };
     return api;
   }
 
@@ -2156,6 +2183,9 @@ body.testing{padding-bottom:24px}
       '<h3 class="sec-h">Hot spots</h3><div class="card mp-hot"></div>' +
       '<h3 class="sec-h">When you see cops</h3><div class="card mp-when"></div>' +
       '<h3 class="sec-h">Totals</h3><div class="card mp-tot"></div>' +
+      '<div class="mp-sync"><div class="mp-sub">Past drives from your PC (same Wi-Fi; run <b>kb2map.py serve</b> on the PC):</div>' +
+        '<div class="mp-syncrow"><input data-pc inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="PC address, like 192.168.1.20:8770">' +
+        '<button class="btn" data-sync>Get my drives</button></div></div>' +
       '<div class="mp-actions"><button class="btn" data-exp>Export history + training data</button><button class="btn" data-imp>Import a history file</button>' +
         '<button class="btn mp-danger" data-erase>Erase map history</button><input type="file" accept="application/json,.json" hidden></div>' +
       '<p class="mp-note">Saved only on this phone. Each mark keeps a snapshot of what the board heard in the minute before, to teach the app later. ' +
@@ -2186,7 +2216,16 @@ body.testing{padding-bottom:24px}
       } catch (e) { return false; }
       return true;
     }
-    q('[data-me]').onclick = function () { var g = me(); if (g) center(g, Math.max(v.z, 15)); else if (!locate(15) && o.toast) o.toast('No GPS fix yet'); };
+    // follow: while driving the map keeps you in view; moving the map yourself pauses it for 20 s, the ◎ button turns it back on
+    var follow = true, touchedAt = 0;
+    function touched() { touchedAt = now(); }
+    function followTick() {
+      var g = o.here();
+      if (!follow || !g || !visible || now() - touchedAt < 20000) return;
+      var px = Math.hypot(sx(g.lon) - cv.clientWidth / 2, sy(g.lat) - cv.clientHeight / 2);
+      if (px > 6) center(g, v.z < 13 ? 15 : null);
+    }
+    q('[data-me]').onclick = function () { follow = true; touchedAt = 0; q('[data-me]').classList.add('on'); var g = me(); if (g) center(g, Math.max(v.z, 15)); else if (!locate(15) && o.toast) o.toast('No GPS fix yet'); };
     q('[data-fit]').onclick = function () { fit(); draw(); };
     q('[data-style]').onclick = function () {
       layers.style = layers.style === 'light' ? 'dark' : 'light'; layers.tiles = true;
@@ -2203,6 +2242,18 @@ body.testing{padding-bottom:24px}
       if (file && navigator.share && navigator.canShare && navigator.canShare({files: [file]})) {
         navigator.share({files: [file], title: name}).catch(function () { download(blob, name); });
       } else download(blob, name);
+    };
+    var pcIn = q('[data-pc]');
+    pcIn.value = store.kbPcAddr || '';
+    q('[data-sync]').onclick = function () {
+      var a = (pcIn.value || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+      if (!/^[\w.-]+(:\d+)?$/.test(a)) { if (o.toast) o.toast('Type the address the PC shows, like 192.168.1.20:8770'); pcIn.focus(); return; }
+      if (!/:\d+$/.test(a)) a += ':8770';
+      pcIn.value = a; try { store.kbPcAddr = a; } catch (e) {}
+      var w = null;
+      try { w = window.open('http://' + a + '/send', '_blank'); } catch (e) {}
+      if (!w && o.toast) o.toast('The browser blocked the PC page. Allow pop-ups for this site and tap again.');
+      else if (o.toast) o.toast('Getting your drives from the PC…');
     };
     var fileIn = q('input[type=file]');
     q('[data-imp]').onclick = function () { fileIn.value = ''; fileIn.click(); };
@@ -2288,6 +2339,7 @@ body.testing{padding-bottom:24px}
           draw();
         });
         m.on('click', function (e) { if (glOn()) tap(e.point.x, e.point.y); });
+        m.on('movestart', function (e) { if (e && e.originalEvent) touched(); });  // the user moved the map: pause following
         gl = m; glState = 'on';
         setGlMode();
       }).catch(function (e) { gl = null; glState = 'failed'; glErr = e && e.message || 'street map failed'; setGlMode(); });
@@ -2437,6 +2489,7 @@ body.testing{padding-bottom:24px}
     cv.style.touchAction = 'none';
     function xy(e) { var r = cv.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; }
     cv.addEventListener('pointerdown', function (e) {
+      touched();
       try { cv.setPointerCapture(e.pointerId); } catch (_) {}
       ptrs.set(e.pointerId, xy(e));
       gest = {t: now(), moved: ptrs.size > 1, start: xy(e)};
@@ -2561,14 +2614,18 @@ body.testing{padding-bottom:24px}
     setChips();
     return {
       show: function () {
-        visible = true; if (!v.set) fit();
+        visible = true;
+        var g = follow ? o.here() : null;
+        if (g) { touchedAt = 0; center(g, Math.max(v.z, 15)); } else if (!v.set) fit();
         if (glState === 'failed') glState = 'idle';
         if (glState === 'idle') startGl(); else if (glOn()) { try { gl.resize(); } catch (e) {} }
         refresh(true);
       },
       hide: function () { visible = false; },
       mode: function () { return glOn() ? 'street map' : glState === 'on' ? 'plain' : glState; },
-      tick: function () { refresh(false); },
+      tick: function () { refresh(false); try { followTick(); } catch (e) {} },
+      synced: function () { listVer = -1; if (!o.here()) fit(); refresh(true); },
+      following: function () { return follow && now() - touchedAt >= 20000; },
       center: center, select: function (p) { showArea(p); }
     };
   }
@@ -2596,7 +2653,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v11.3</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v11.4</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -2776,7 +2833,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v11.3 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v11.4 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
