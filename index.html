@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="11.9">
+<meta name="kbench-version" content="11.10">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -142,7 +142,8 @@ body[data-tab=drive] #vDrive,body[data-tab=nearby] #vNearby,body[data-tab=map] #
 #radarCv{display:block;width:100%;max-width:340px;aspect-ratio:1/1;margin:6px auto 4px;border-radius:50%;touch-action:manipulation}
 #radarTxt{font-size:13px;line-height:1.35;color:var(--muted);text-align:center;min-height:18px}
 #radarTxt b{color:var(--text)}
-#radarTxt .rp{color:var(--police)}#radarTxt .rm{color:var(--maybe)}
+#radarTxt .rp{color:var(--police)}#radarTxt .rm{color:var(--maybe)}#radarTxt .rt{color:#5ac8ff}
+#radTestB{margin-left:auto}#radCompB.on{background:#0b3a55;color:#bfe8ff;border-color:#5ac8ff}#radTestB.on{background:#0b3a55;color:#bfe8ff;border-color:#5ac8ff}
 .strip-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
 .strip-h h3,.pl span{margin:0;font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
 .lg{display:flex;gap:10px;font-size:12px;color:var(--muted);white-space:nowrap}
@@ -2804,7 +2805,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v11.9</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v11.10</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -2848,7 +2849,7 @@ body.testing{padding-bottom:24px}
       </section>
 
       <section class="card" id="radarCard">
-        <div class="strip-h"><h3>Radar</h3><span class="fine" id="radarSub"></span></div>
+        <div class="strip-h"><h3>Radar</h3><button id="radTestB" class="chip" aria-pressed="false" title="Show anything new that goes by (like a car's Wi-Fi), to check the radar works">Test</button><button id="radCompB" class="chip" aria-pressed="false" title="Turn the radar with your phone: up is the way the phone points">Compass</button><span class="fine" id="radarSub"></span></div>
         <canvas id="radarCv" aria-label="Radar: where police-style gear probably is, your car in the middle"></canvas>
         <div id="radarTxt"></div>
       </section>
@@ -2992,7 +2993,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v11.9 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v11.10 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
@@ -3380,7 +3381,7 @@ function heard(id, r) {
     const p = {lat: g.lat, lon: g.lon, t, spd: mySpd(), spot: st.spotName, placement: st.placement || 0};
     if (n.p0 === undefined) n.p0 = t - n.first < 5000 ? p : null;
     if (n.pkR == null || r > n.pkR) { n.pkR = r; n.pk = p; }
-    if ((n.alertLvl || 0) > 0 || n.tier >= 1) trailAdd(n, r, g, t);
+    if ((n.alertLvl || 0) > 0 || n.tier >= 1 || testable(n, t)) trailAdd(n, r, g, t);
     if ((n.alertLvl || 0) > 0 && g.hdg != null && !isNaN(g.hdg) && g.spd > 2) { (n.hd || (n.hd = [])).push([t, g.hdg, r]); if (n.hd.length > 60) n.hd.shift(); }
   }
 }
@@ -3893,10 +3894,11 @@ function estimatesUpdate() {
 // starts again only if the signal gets 6 dB stronger (sitting behind a police car for half an hour is not a beep marathon).
 const tk = {timer: 0, id: null, ema: null, start: 0, quiet: null};
 function tickPick(t) {
+  if (!st.tick || !st.sound || (st.mode !== 'live' && st.mode !== 'demo')) return null;
   const n = alertId && nets.get(alertId);
-  if (!n || !st.tick || !st.sound || (st.mode !== 'live' && st.mode !== 'demo') || $('#alert').hidden) return null;
-  if ((n.dismissed && t - n.dismissed < 600000) || t - n.last > 6000 || isMine(n) || quietReason(n)) return null;
-  return n;
+  if (n && !$('#alert').hidden && !(n.dismissed && t - n.dismissed < 600000) && t - n.last <= 6000 && !isMine(n) && !quietReason(n)) return n;
+  if (radTest.on && tab === 'drive') return testList(t, 4000)[0] || null;  // radar test: ping for the strongest new thing going by
+  return null;
 }
 function tickLoop() {
   tk.timer = 0;
@@ -3925,9 +3927,59 @@ const bearingDeg = (a, b) => {
   const f1 = a.lat * Math.PI / 180, f2 = b.lat * Math.PI / 180, dl = (b.lon - a.lon) * Math.PI / 180;
   return (Math.atan2(Math.sin(dl) * Math.cos(f2), Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl)) * 180 / Math.PI + 360) % 360;
 };
+// v11.10 radar test: police gear rarely drives past your house, so the Test button also puts ordinary things that come and go
+// on the scope (blue), like a car's built-in Wi-Fi passing by. It first spends 15 s learning what is always there (your and
+// the neighbours' networks) and never shows those; anything first heard after that, for up to 3 min, counts. Phone hotspots,
+// phones and your own gear are left out. Standing still it cannot tell direction, so each one is a ring that shrinks as it
+// gets closer. Nothing is saved, and it switches off when the page reloads.
+const radTest = {on: false, t0: 0};
+const TEST_KINDS = new Set(['car-hotspot', 'transit', 'hidden', 'wifi', 'VEHICLE-LIKE']);
+function testable(n, t) {
+  return radTest.on && !!n.kind && TEST_KINDS.has(n.kind) && !n.probe && !n.adv && !n.drone && !isMine(n) && !((n.alertLvl || 0) > 0)
+    && n.first > radTest.t0 + 15000 && t - n.first < 180000;
+}
+function testList(t, fresh) {
+  const out = [];
+  for (const n of nets.values()) if (t - n.last < fresh && testable(n, t)) out.push(n);
+  return out.sort((p, q) => q.rssi - p.rssi);
+}
+function testSig(n, t, a, b) {  // average corrected signal between a and b ms ago
+  const v = n.hist.filter(h => t - h[0] >= a && t - h[0] < b).map(h => h[1]);
+  if (!v.length) return null;
+  return v.reduce((x, y) => x + y, 0) / v.length - antOff(n.ch);
+}
+// v11.10 compass: with Compass on, the whole scope turns with the phone, so up is the way the phone points (look right, and
+// what is on your right is on the right of the scope). iPhone asks once per visit; the choice is remembered. Off, or no compass
+// reading: up is the way you are driving (GPS), or north when stopped.
+const comp = {on: store.kbCompass === '1', hdg: null, t: 0, bound: false};
+function compAngle() { const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (window.orientation || 0); return +a || 0; }
+function compRead(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;
+  else if (e.absolute && typeof e.alpha === 'number') h = 360 - e.alpha;
+  if (h == null) return;
+  h = (h + compAngle() + 360) % 360;
+  if (comp.hdg == null || performance.now() - comp.t > 2000) comp.hdg = h;
+  else { const d = ((h - comp.hdg + 540) % 360) - 180; comp.hdg = (comp.hdg + d * 0.25 + 360) % 360; }  // smoothed, no jitter
+  comp.t = performance.now();
+}
+function compBind() {
+  if (comp.bound) return;
+  comp.bound = true;
+  window.addEventListener('deviceorientationabsolute', compRead);
+  window.addEventListener('deviceorientation', compRead);
+}
+async function compAsk() {  // must run inside a tap on iPhone
+  try { if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function' && await DeviceOrientationEvent.requestPermission() !== 'granted') return false; } catch (e) { return false; }
+  compBind(); return true;
+}
+const compLive = () => comp.on && comp.hdg != null && performance.now() - comp.t < 2000;
 function radarTargets(t) {
   const g = here(), out = [];
-  if (g && g.hdg != null && !isNaN(g.hdg) && (g.spd || 0) > 2) rad.hdg = g.hdg;
+  if (compLive()) rad.hdg = comp.hdg;
+  else if (g && g.hdg != null && !isNaN(g.hdg) && (g.spd || 0) > 2) rad.hdg = g.hdg;
+  else if (rad.comp) rad.hdg = null;  // compass just went away: back to north up until driving gives a heading
+  rad.comp = compLive();
   const shown = new Set();
   for (const e of estList) {
     if (!g || t - (nets.get(e.id)?.last || t) > 300000) continue;
@@ -3939,6 +3991,17 @@ function radarTargets(t) {
   if (a && !$('#alert').hidden && t - a.last < 20000 && !shown.has(a.car && cars.has(a.car) ? a.car : a.id) && !shown.has(a.id)) {
     const r = (a.bt ? a.rssi + 10 : a.rssi) - antOff(a.bt ? 1 : a.ch);
     out.push({d: 0, r: estDistM(r) * 1.4, rel: 0, lvl: a.alertLvl || 1, live: true, label: titleOf(a).replace(/\s*\(.*\)/, ''), dir: false});
+  }
+  if (radTest.on) {
+    const moving = g && rad.hdg != null && (g.spd || 0) > 2;
+    for (const n of testList(t, 8000).slice(0, 5)) {
+      const label = n.kind === 'car-hotspot' ? titleOf(n) : kindInfo(n.kind).name;
+      const e = moving && n.tr && n.tr.length >= 3 ? estimateOf(n.tr, t) : null;
+      if (e) { const b = bearingDeg(g, e); out.push({d: distM(g, e), r: e.r, rel: b - rad.hdg, lvl: 0, test: true, live: true, label, rising: e.rising, dir: true}); continue; }
+      const now3 = testSig(n, t, 0, 3000) ?? n.rssi - antOff(n.ch), before = testSig(n, t, 3000, 8000);
+      const trend = before == null ? '' : now3 >= before + 3 ? 'getting closer' : now3 <= before - 3 ? 'moving away' : '';
+      out.push({d: 0, r: estDistM(now3) * 1.4, rel: 0, lvl: 0, test: true, live: t - n.last < 4000, label, trend, dir: false});
+    }
   }
   return out;
 }
@@ -3968,7 +4031,12 @@ function radarFrame() {
   c.textAlign = 'right';
   for (let i = 2; i <= 4; i += 2) c.fillText(Math.round(rangeFt * i / 4) + ' ft', cx + R * i / 4 - 4, cy - 4);  // along the right-hand line
   c.textAlign = 'center'; c.font = '700 10px -apple-system,system-ui,sans-serif';
-  c.fillText(rad.hdg == null ? 'N' : 'AHEAD', cx, cy - R + 13); c.fillText(rad.hdg == null ? 'S' : 'BEHIND', cx, cy + R - 6);
+  c.fillText(rad.hdg == null ? 'N' : rad.comp ? 'FACING' : 'AHEAD', cx, cy - R + 13); c.fillText(rad.hdg == null ? 'S' : 'BEHIND', cx, cy + R - 6);
+  if (rad.hdg != null) {  // where north is, so you can see the scope turn
+    const na = -rad.hdg * Math.PI / 180, nx = cx + (R - 11) * Math.sin(na), ny = cy - (R - 11) * Math.cos(na);
+    c.beginPath(); c.arc(nx, ny, 8, 0, TAU); c.fillStyle = 'rgba(1,11,6,.85)'; c.fill(); c.strokeStyle = 'rgba(110,240,170,.7)'; c.stroke();
+    c.fillStyle = '#ff6b6b'; c.fillText('N', nx, ny + 3.5);
+  }
   // sweep: 2.4 s a turn, a fading tail
   const sw = ((pn - rad.sweep0) / 2400 % 1) * TAU;
   for (let k = 0; k < 24; k++) {
@@ -3978,10 +4046,10 @@ function radarFrame() {
   }
   // targets
   for (const x of tg) {
-    const red = x.lvl >= 2, col = red ? '255,59,78' : '255,173,51', rr = Math.max(8, x.r * pxPerM);
+    const red = x.lvl >= 2, col = x.test ? '90,200,255' : red ? '255,59,78' : '255,173,51', rr = Math.max(8, x.r * pxPerM);
     if (!x.dir || x.d <= x.r) {  // direction unknown: a ring around you
       c.beginPath(); c.arc(cx, cy, Math.min(R, Math.max(rr, 10)), 0, TAU);
-      c.lineWidth = 6; c.strokeStyle = `rgba(${col},${x.live ? .55 : .25})`; c.stroke(); c.lineWidth = 1;
+      c.lineWidth = x.test ? 4 : 6; c.strokeStyle = `rgba(${col},${x.live ? .55 : .25})`; c.stroke(); c.lineWidth = 1;
       continue;
     }
     const a = x.rel * Math.PI / 180, dp = Math.min(R - 4, x.d * pxPerM), bx = cx + dp * Math.sin(a), by = cy - dp * Math.cos(a);
@@ -3993,19 +4061,25 @@ function radarFrame() {
     c.beginPath(); c.arc(bx, by, 6 + 5 * glow, 0, TAU); c.fillStyle = `rgba(${col},${0.25 * glow})`; c.fill();
     c.beginPath(); c.arc(bx, by, 5, 0, TAU); c.fillStyle = `rgba(${col},${glow})`; c.fill();
   }
+  if (radTest.on) { c.fillStyle = '#5ac8ff'; c.textAlign = 'left'; c.font = '700 11px -apple-system,system-ui,sans-serif'; c.fillText('TEST', cx - R * 0.68, cy - R * 0.68); }
   // you
   c.fillStyle = '#4da3ff'; c.beginPath(); c.moveTo(cx, cy - 9); c.lineTo(cx + 6, cy + 6); c.lineTo(cx, cy + 3); c.lineTo(cx - 6, cy + 6); c.closePath(); c.fill();
   c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke(); c.lineWidth = 1;
   // words under the scope
-  const best = tg.slice().sort((p, q) => q.lvl - p.lvl || p.d - q.d)[0];
+  const best = tg.slice().sort((p, q) => q.lvl - p.lvl || (p.test && q.test ? p.r - q.r : p.d - q.d))[0];
   let txt = '';
-  if (best) {
+  if (best && best.test && !best.dir) {
+    txt = `<span class="rt">●</span> <b>Test: ${esc(best.label)}</b> · ~${Math.round(best.r / 1.4 * 3.281 / 10) * 10} ft, side unknown${best.trend ? ' · ' + best.trend : ''}${tg.length > 1 ? ` · +${tg.length - 1} more` : ''}`;
+  } else if (best) {
     const ft = Math.round(best.d * 3.281 / 50) * 50, where = !best.dir || best.d <= best.r ? 'close by, side unknown' :
       Math.abs(((best.rel % 360) + 540) % 360 - 180) < 40 ? `~${ft} ft ahead` : Math.abs(((best.rel % 360) + 540) % 360 - 180) > 140 ? `~${ft} ft behind` : `~${ft} ft to the side`;
-    txt = `<span class="${best.lvl >= 2 ? 'rp' : 'rm'}">●</span> <b>${esc(best.label)}</b> · ${where}${best.dir && best.rising ? ' · getting closer' : ''}${tg.length > 1 ? ` · +${tg.length - 1} more` : ''}`;
+    txt = `<span class="${best.test ? 'rt' : best.lvl >= 2 ? 'rp' : 'rm'}">●</span> <b>${best.test ? 'Test: ' : ''}${esc(best.label)}</b> · ${where}${best.dir && best.rising ? ' · getting closer' : ''}${tg.length > 1 ? ` · +${tg.length - 1} more` : ''}`;
+  } else if (radTest.on) {
+    const left = Math.ceil((radTest.t0 + 15000 - t) / 1000);
+    txt = left > 0 ? `Test: learning what is always here… ${left} s` : 'Test: waiting for something new to go by (a car, a bus)';
   } else txt = here() ? 'Nothing police-style nearby' : 'Turn on GPS to place what it hears';
   const rt = $('#radarTxt'); if (rt.innerHTML !== txt) rt.innerHTML = txt;
-  const sub = rad.hdg == null ? 'north up' : 'your direction up';
+  const sub = rad.comp ? 'phone direction up' : comp.on && !compLive() ? (comp.bound ? 'compass: no reading' : 'tap Compass to allow') : rad.hdg == null ? 'north up' : 'your direction up';
   if ($('#radarSub').textContent !== sub) $('#radarSub').textContent = sub;
   rad.raf = requestAnimationFrame(radarFrame);
 }
@@ -5926,6 +6000,20 @@ $('#copList').onclick = e => {  // same as "Forget what it learned" on a Nearby 
   if (!id || !mem.cop[id]) return;
   if (!confirm(`Forget ${mem.note[id] ? '“' + mem.note[id] + '”' : 'this unit'} (${id})? It is also removed from the board list.`)) return;
   memAction(nets.get(id) || {id}, 'forget');
+};
+$('#radCompB').onclick = async () => {
+  if (comp.on && !compLive() && !comp.bound) { await compAsk(); return; }  // remembered from last time: this tap allows it again
+  comp.on = !comp.on; store.kbCompass = comp.on ? '1' : '0';
+  if (comp.on && !await compAsk()) { comp.on = false; store.kbCompass = '0'; addEvent('Compass not allowed: the radar stays on your driving direction', 'warn'); }
+  compUi(); radarKick();
+};
+function compUi() { const b = $('#radCompB'); b.classList.toggle('on', comp.on); b.setAttribute('aria-pressed', String(comp.on)); }
+compUi();
+if (comp.on && !(window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function')) compBind();  // no ask needed here
+$('#radTestB').onclick = () => {
+  radTest.on = !radTest.on; radTest.t0 = now();
+  const b = $('#radTestB'); b.classList.toggle('on', radTest.on); b.setAttribute('aria-pressed', String(radTest.on));
+  audioUnlock(); radarKick(); render();
 };
 $('#tickB').onclick = () => { st.tick = !st.tick; store.kbTick = st.tick ? '1' : '0'; audioUnlock(); render(); };
 $('#musicB').onclick = () => { st.music = !st.music; store.kbMusic = st.music ? '1' : '0'; audioUnlock(); if (st.sound) play('maybe'); render(); };
