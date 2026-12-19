@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="11.7">
+<meta name="kbench-version" content="11.8">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -2149,6 +2149,11 @@ body.testing{padding-bottom:24px}
       exportData: exportData, importData: importData, eraseAll: eraseAll, hashImport: hashImport, importPacked: importPacked,
       info: function () { return {drives: agg.drives, miles: agg.m / 1609.34, hours: agg.ms / 3600000, cells: agg.cells.size, events: agg.ev.length, storage: mode, error: loadErr}; },
       onChange: function (f) { onChange.push(f); }, get ver() { return ver; }, _agg: function () { return agg; }, _drives: function () { return drives; }};
+    // v11.8: live "probably here" estimates from the app (this drive only, never saved): [{lat, lon, r (m), lvl, live, label}]
+    var est = [], estCb = [];
+    api.setEstimates = function (list) { est = Array.isArray(list) ? list : []; estCb.forEach(function (f) { f(); }); };
+    api._est = function () { return est; };
+    api._onEst = function (f) { estCb.push(f); };
     api.mount = function (el) { var u = mountUi(api, el, {now: now, here: here, speak: opts.speak, toast: opts.toast}); opts.onSync = function () { u.synced(); }; return u; };
     return api;
   }
@@ -2351,6 +2356,7 @@ body.testing{padding-bottom:24px}
     var wrap = q('.mp-wrap'), glDiv = q('.mp-gl'), msg = q('.mp-msg');
     msg.onclick = function () { if (glState === 'failed') { glState = 'idle'; startGl(); } };
     function drawSoon() { if (!raf) raf = (window.requestAnimationFrame || setTimeout)(function () { raf = 0; draw(); }); }
+    if (api._onEst) api._onEst(drawSoon);
     function styleOf() { return layers.style === 'light' ? 'light' : 'dark'; }
     function styleUrl() { return 'https://tiles.openfreemap.org/styles/' + (styleOf() === 'light' ? 'liberty' : 'dark'); }
     function glOn() { return !!gl && !!layers.tiles; }
@@ -2509,6 +2515,20 @@ body.testing{padding-bottom:24px}
         ctx.strokeStyle = light ? 'rgba(20,24,31,.75)' : 'rgba(238,243,249,.8)'; ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
       }
       pinGroups(sg).forEach(function (g) { pin(ctx, g.x, g.y, g.missed ? '#a86bff' : '#ff3b4e', g.n > 1 ? String(g.n) : ''); });
+      api._est().forEach(function (e) {  // where the police gear probably is: a circle that shrinks as readings agree
+        if (!inBox(e.lat, e.lon)) return;
+        var x = sx(e.lon), y = sy(e.lat), rr = Math.max(14, mPx(e.r, e.lat)), red = e.lvl >= 2;
+        ctx.beginPath(); ctx.arc(x, y, rr, 0, 7);
+        ctx.fillStyle = red ? (e.live ? 'rgba(255,59,78,.22)' : 'rgba(255,59,78,.1)') : (e.live ? 'rgba(255,173,51,.2)' : 'rgba(255,173,51,.09)'); ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = red ? '#ff3b4e' : '#ffad33';
+        if (!e.live) ctx.setLineDash([6, 5]);
+        ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fillStyle = red ? '#ff3b4e' : '#ffad33'; ctx.fill();
+        ctx.font = '600 12px -apple-system,system-ui,sans-serif'; ctx.textAlign = 'center';
+        var ty = y - rr - 8, tw = ctx.measureText(e.label).width + 12;
+        ctx.fillStyle = light ? 'rgba(255,255,255,.9)' : 'rgba(14,17,23,.85)'; ctx.fillRect(x - tw / 2, ty - 13, tw, 18);
+        ctx.fillStyle = light ? '#14181f' : '#eef3f9'; ctx.fillText(e.label, x, ty); ctx.textAlign = 'start';
+      });
       var gp = me();
       if (gp) {
         var gx = sx(gp.lon), gy = sy(gp.lat);
@@ -2779,7 +2799,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v11.7</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v11.8</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -2915,6 +2935,7 @@ body.testing{padding-bottom:24px}
       <div class="lrow"><div class="lt"><b>Alert sound</b><small>Siren for police-style gear, chime for possible</small></div><button id="sndB" class="switch" role="switch" aria-label="Alert sound"></button></div>
       <div class="lrow"><div class="lt"><b>Voice</b><small>Speaks what it heard and how close</small></div><button id="voiceB" class="switch" role="switch" aria-label="Voice"></button></div>
       <div class="lrow"><div class="lt"><b>Play over music</b><small id="musicSub">Alerts mix with your music in CarPlay. Keep the ring switch on: silent mode mutes them</small></div><button id="musicB" class="switch" role="switch" aria-label="Play over music"></button></div>
+      <div class="lrow"><div class="lt"><b>Closeness beeps</b><small>Beeps faster as you get closer, instead of saying how close</small></div><button id="tickB" class="switch" role="switch" aria-label="Closeness beeps"></button></div>
       <div class="lrow"><div class="lt"><b>Test sound &amp; board link</b><small>Plays the siren and pings the board</small></div><button id="testB" class="btn small">🔊 Test</button></div>
       <div class="lrow" id="antRow"><div class="lt"><b>Antenna</b><small id="antSub">Which antenna the board listens with</small></div><button id="antTestB" class="btn small" hidden>Test 2 min</button><button id="antB" class="btn small">Antenna ?</button></div>
       <div class="lrow"><div class="lt"><b>Board spot</b><small>Where the board sits. Range numbers are kept per spot.</small></div><button id="spotB" class="btn small">📍 Board spot</button></div>
@@ -2960,7 +2981,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v11.7 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v11.8 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
@@ -3089,7 +3110,7 @@ const WHERE = ['Parked', 'Oncoming', 'Ahead, same way', 'Behind us', 'Cross stre
 const store = (() => { try { const t = window.localStorage; t.setItem('kbT', '1'); return t; } catch (e) { return {}; } })();  // some viewers block storage
 const st = {mode: 'off', device: null, rx: null, tx: null, wq: Promise.resolve(), buf: '', board: {}, lastData: 0,
   gps: null, gpsState: 'off', gpsWatch: null, gpsSent: null, gpsSentT: 0,
-  filter: store.kbFilter || 'all', sound: store.kbSound !== '0', voice: store.kbVoice === '1', music: store.kbMusic !== '0', userStop: false};
+  filter: store.kbFilter || 'all', sound: store.kbSound !== '0', voice: store.kbVoice === '1', music: store.kbMusic !== '0', tick: store.kbTick !== '0', userStop: false};
 const nets = new Map(), open = new Set(), alerted = new Map(), countHist = [], events = [];
 let alertId = null, ac = null, answered = new Set(), linkLostT = null, linkLostSaid = false;
 const now = () => Date.now();
@@ -3119,6 +3140,7 @@ const kmap = (() => {
     end: () => safe(() => m.end()),
     flush: () => safe(() => m.flush()),
     words: p => safe(() => m.areaWords(p), ''),
+    setEstimates: l => safe(() => m.setEstimates && m.setEstimates(l)),
     ui: () => safe(() => ui || (ui = m.mount($('#mapView'))), null),
     view: fn => safe(() => { if (!ui && fn === 'hide') return; if (!ui) ui = m.mount($('#mapView')); if (ui) ui[fn](); }),  // show / hide / tick, errors caught
     get api() { return m; }
@@ -3347,6 +3369,7 @@ function heard(id, r) {
     const p = {lat: g.lat, lon: g.lon, t, spd: mySpd(), spot: st.spotName, placement: st.placement || 0};
     if (n.p0 === undefined) n.p0 = t - n.first < 5000 ? p : null;
     if (n.pkR == null || r > n.pkR) { n.pkR = r; n.pk = p; }
+    if ((n.alertLvl || 0) > 0 || n.tier >= 1) trailAdd(n, r, g, t);
     if ((n.alertLvl || 0) > 0 && g.hdg != null && !isNaN(g.hdg) && g.spd > 2) { (n.hd || (n.hd = [])).push([t, g.hdg, r]); if (n.hd.length > 60) n.hd.shift(); }
   }
 }
@@ -3673,14 +3696,14 @@ function onNotify(ev) {
 const SR = 22050;
 function tonePcm(segs) {
   let n = 0; for (const [, d] of segs) n += Math.round(d * SR);
-  const pcm = new Float32Array(n), ramp = SR * 0.004;
+  const pcm = new Float32Array(n), ramp = SR * 0.008;
   let p = 0, ph = 0;
   for (const [hz, d, amp = 1] of segs) {
     const m = Math.round(d * SR);
     for (let i = 0; i < m; i++, p++) {
       if (!hz) continue;
       ph += hz / SR;
-      const x = Math.max(-1, Math.min(1, 2.5 * Math.sin(2 * Math.PI * ph)));  // clipped sine: nearly square (loud), a bit less harsh
+      const a = 2 * Math.PI * ph, x = (Math.sin(a) + 0.3 * Math.sin(2 * a) + 0.12 * Math.sin(3 * a)) / 1.3;  // v11.8: rounder tone (v11.7 and before: clipped sine, harsh)
       pcm[p] = x * amp * Math.min(1, i / ramp, (m - 1 - i) / ramp);
     }
   }
@@ -3696,10 +3719,11 @@ function wavUrl(pcm) {
 }
 const hilo = (a, b, d, n) => Array.from({length: n}, (_, i) => [i % 2 ? b : a, d]);
 const SOUNDS = {
-  police: [...hilo(3150, 2350, .11, 12), [0, .16], ...hilo(3150, 2350, .11, 12)],  // about 3 s two-tone: the loudest
-  maybe: [[2700, .14], [0, .09], [2700, .14], [0, .09], [2700, .14]],
-  lost: [[1400, .3], [0, .12], [950, .5]],
-  back: [[1800, .12], [0, .06], [2600, .22]],
+  police: [...hilo(1175, 880, .14, 6), [0, .12], ...hilo(1175, 880, .14, 6)],  // v11.8: lower two-tone, about 1.8 s (was 3150/2350 Hz, 3 s)
+  maybe: [[988, .13], [0, .08], [988, .13]],
+  lost: [[880, .25], [0, .1], [587, .4]],
+  back: [[660, .1], [0, .05], [990, .18]],
+  tick: [[1320, .035, .8]],  // closeness beep
 };
 const snd = {};
 function soundInit() {
@@ -3775,13 +3799,100 @@ function sayNow(text, queue) {  // the voice starts after the alert sound, so th
     } catch (e) { voxSrc = playPcm(pcm); }
   }, start - t);
 }
+const NEAR_TAIL = /,\s*(nearest\s+)?(right next to you|very close|close|nearby|very far|far)\s*$/i;
 function speak(text) {
   if (!st.voice) return;
-  sayNow(text, false);
+  sayNow(st.tick ? text.replace(NEAR_TAIL, '').trim() : text, false);  // the closeness beeps say how close
 }
 function speakAlways(text) {  // link problems are spoken even with Voice off, as long as Sound is on
   if (!st.sound) return;
   sayNow(text, true);
+}
+// ----- v11.8: where is it? An estimate from signal strength and your GPS track -----
+// While police-style gear is heard, each reading is kept with where you were (this drive only, in memory). The gear is most
+// likely near where it was loudest: the estimate is the signal-weighted middle of the readings within 10 dB of the loudest,
+// and the circle is how far a signal that strong usually carries plus how spread out those readings are. Still getting
+// louder: it is probably ahead, so the middle moves ahead along your heading. One antenna cannot tell left from right, so the
+// circle stays wide; better antennas make it smaller. Rough model: -40 dBm at 1 m, path-loss exponent 2.6 (in-car to in-car).
+const estDistM = r => Math.pow(10, (-40 - r) / 26);
+function trailAdd(n, r, g, t) {
+  const c = (n.bt ? r + 10 : r) - antOff(n.bt ? 1 : n.ch);
+  const tr = n.tr || (n.tr = []);
+  tr.push({la: g.lat, lo: g.lon, r: c, t, acc: Math.min(50, g.acc || 15), hdg: g.hdg, spd: g.spd});
+  while (tr.length > 200 || (tr.length && t - tr[0].t > 300000)) tr.shift();
+}
+function estimateOf(trail, t) {
+  const s = trail.filter(p => t - p.t < 120000).sort((a, b) => a.t - b.t);
+  if (!s.length) return null;
+  const rmax = Math.max(...s.map(p => p.r)), use = s.filter(p => p.r >= rmax - 10);
+  let W = 0, la = 0, lo = 0, acc = 0;
+  for (const p of use) { const w = Math.pow(10, (p.r - rmax) / 10); W += w; la += p.la * w; lo += p.lo * w; acc += p.acc * w; }
+  la /= W; lo /= W; acc /= W;
+  let sp = 0;
+  for (const p of use) sp += Math.pow(10, (p.r - rmax) / 10) * distM({lat: la, lon: lo}, {lat: p.la, lon: p.lo}) ** 2;
+  sp = Math.sqrt(sp / W);
+  const last = s[s.length - 1], d0 = estDistM(rmax);
+  const rising = s.length >= 3 && last.r >= rmax - 1 && last.r >= s[0].r + 4 && t - last.t < 6000;
+  if (rising && last.hdg != null && !isNaN(last.hdg) && (last.spd || 0) > 2) {  // still getting louder: it is ahead of you
+    const ahead = Math.min(150, d0), a = last.hdg * Math.PI / 180;
+    la = last.la + ahead * Math.cos(a) / 111320; lo = last.lo + ahead * Math.sin(a) / (111320 * Math.cos(last.la * Math.PI / 180));
+  }
+  let rad = Math.max(d0, sp) + acc;
+  if (use.length < 3) rad *= 1.5;
+  if (rising) rad *= 1.3;
+  return {lat: la, lon: lo, r: Math.round(Math.max(25, Math.min(400, rad))), n: s.length, rising};
+}
+let estList = [], estT = 0;
+function estimatesUpdate() {
+  const t = now();
+  if (t - estT < 900) return;
+  estT = t;
+  const groups = new Map();
+  for (const n of nets.values()) {
+    if (!n.tr || !n.tr.length || !((n.alertLvl || 0) > 0) || t - n.last > 300000 || isMine(n) || quietReason(n)) continue;
+    const k = n.car && cars.has(n.car) ? n.car : n.id, g = groups.get(k) || {ids: [], tr: [], lvl: 0, last: 0, lead: n};
+    g.ids.push(n.id); g.tr.push(...n.tr); g.lvl = Math.max(g.lvl, n.alertLvl); if (n.last > g.last) { g.last = n.last; g.lead = n; }
+    groups.set(k, g);
+  }
+  estList = [];
+  for (const [k, g] of groups) {
+    const e = estimateOf(g.tr, t);
+    if (!e) continue;
+    const n = g.lead;
+    e.id = k; e.lvl = g.lvl; e.live = t - g.last < 20000;
+    e.label = (g.ids.length >= 2 ? 'Police car' : titleOf(n).replace(/\s*\(.*\)/, '')) + ' · within ~' + Math.round(e.r * 3.281 / 50) * 50 + ' ft';
+    estList.push(e);
+    n.est = e;
+  }
+  try { if (kmap.setEstimates) kmap.setEstimates(estList); } catch (e) {}
+}
+// ----- v11.8: closeness beeps (instead of spoken distance words) -----
+// While the alert card is up and the gear is still being heard, a short beep repeats: every 1.6 s when faint, about 6 a
+// second right next to it. Smoothed, so one loud or quiet reading does not jump it around. After 90 s it goes quiet and
+// starts again only if the signal gets 6 dB stronger (sitting behind a police car for half an hour is not a beep marathon).
+const tk = {timer: 0, id: null, ema: null, start: 0, quiet: null};
+function tickPick(t) {
+  const n = alertId && nets.get(alertId);
+  if (!n || !st.tick || !st.sound || (st.mode !== 'live' && st.mode !== 'demo') || $('#alert').hidden) return null;
+  if ((n.dismissed && t - n.dismissed < 600000) || t - n.last > 6000 || isMine(n) || quietReason(n)) return null;
+  return n;
+}
+function tickLoop() {
+  tk.timer = 0;
+  const t = now(), n = tickPick(t), sched = ms => { tk.timer = setTimeout(tickLoop, ms); };
+  if (!n) { tk.id = null; tk.ema = null; return; }
+  const r = (n.bt ? n.rssi + 10 : n.rssi) - antOff(n.bt ? 1 : n.ch);
+  if (tk.id !== n.id) { tk.id = n.id; tk.ema = r; tk.start = t; tk.quiet = null; } else tk.ema = tk.ema * 0.6 + r * 0.4;
+  if (t - tk.start > 90000) {
+    if (tk.quiet == null) tk.quiet = tk.ema;
+    if (tk.ema < tk.quiet + 6) { sched(1000); return; }
+    tk.start = t; tk.quiet = null;
+  }
+  const pn = performance.now();
+  if (pn < beepEndT || pn < vox.endT) { sched(250); return; }  // never over the alarm or the voice
+  play('tick');
+  const x = Math.max(0, Math.min(1, (tk.ema + 95) / 45));  // -95 dBm -> 0, -50 dBm -> 1
+  sched(Math.round(1600 * Math.pow(0.1, x)));  // 1.6 s far ... 0.16 s right next to it
 }
 // ----- one police car, several radios (v10) -----
 // Radios in one police car report the same switched-on time (drive data: 34/35, 110/111, 1670/1671 min). Alerting fleet boxes
@@ -4907,6 +5018,8 @@ function updateCard(n, t) {
 // ----- render (every second and after each change) -----
 function render() {
   rangeControls();
+  if (!tk.timer) tickLoop();
+  estimatesUpdate();
   if (tab === 'map') kmap.view('tick');
   const t = now(), b = st.board, m = st.mode;
   // status strip
@@ -5119,7 +5232,7 @@ function renderBoard(t, all) {
   setH($('#hgrid'), 0, tiles.map(([k, v, s, cls]) => `<div class="ht ${cls || ''}"><span>${k}</span><b>${esc(v)}</b>` +
     (s == null ? `<div class="bar"><i style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>` : `<small>${esc(s)}</small>`) + '</div>').join(''));
   const bleKnown = b.bleDuty != null && !isNaN(b.bleDuty), bleOn = bleKnown && +b.bleDuty > 0;
-  for (const [sel, on] of [['#sndB', st.sound], ['#voiceB', st.voice], ['#musicB', st.music], ['#bleB', bleOn]]) { $(sel).classList.toggle('on', on); $(sel).setAttribute('aria-checked', String(on)); }
+  for (const [sel, on] of [['#sndB', st.sound], ['#voiceB', st.voice], ['#musicB', st.music], ['#tickB', st.tick], ['#bleB', bleOn]]) { $(sel).classList.toggle('on', on); $(sel).setAttribute('aria-checked', String(on)); }
   $('#bleB').disabled = m !== 'live';
   let rescue = false; try { rescue = localStorage.kbRescue === '1'; } catch (_) {}
   $('#bleSub').textContent = m !== 'live' ? 'The board listens for Axon body cams and drones. Connect to change it.' : !bleKnown ? 'Waiting for the board…'
@@ -5697,6 +5810,7 @@ $('#copList').onclick = e => {  // same as "Forget what it learned" on a Nearby 
   if (!confirm(`Forget ${mem.note[id] ? '“' + mem.note[id] + '”' : 'this unit'} (${id})? It is also removed from the board list.`)) return;
   memAction(nets.get(id) || {id}, 'forget');
 };
+$('#tickB').onclick = () => { st.tick = !st.tick; store.kbTick = st.tick ? '1' : '0'; audioUnlock(); render(); };
 $('#musicB').onclick = () => { st.music = !st.music; store.kbMusic = st.music ? '1' : '0'; audioUnlock(); if (st.sound) play('maybe'); render(); };
 $('#voiceB').onclick = () => { st.voice = !st.voice; store.kbVoice = st.voice ? '1' : '0'; if (st.voice) speak('Voice alerts on'); render(); };
 $('#sndQ').onclick = () => $('#sndB').onclick();
