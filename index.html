@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="11.10">
+<meta name="kbench-version" content="11.11">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -1975,6 +1975,12 @@ body.testing{padding-bottom:24px}
       else if (nowish && a.cops.length > 1) w += ', all around this time of day';
       return w;
     }
+    // how often police were seen here: for the quiet hotspot note (v11.11)
+    function areaOdds(p) {
+      if (!agg || !p) return null;
+      var a = area(p, AREA_M, 'all', now());
+      return {cops: a.cops.length, passes: Math.max(a.passes.length, a.cops.length)};
+    }
     function hotSpots(f, nowT) {
       var cl = [];
       sightings(f, nowT).forEach(function (s) {
@@ -2150,7 +2156,7 @@ body.testing{padding-bottom:24px}
     }
 
     var api = {gps: gps, event: event, end: function () { finish(); }, flush: function () { return save(true); },
-      ready: function () { return loaded; }, areaWords: areaWords, area: function (p, r, f) { return area(p, r || AREA_M, f || 'all', now()); },
+      ready: function () { return loaded; }, areaWords: areaWords, areaOdds: areaOdds, area: function (p, r, f) { return area(p, r || AREA_M, f || 'all', now()); },
       sightings: function (f) { return sightings(f || 'all', now()); }, hotSpots: function (f) { return hotSpots(f || 'all', now()); },
       exportData: exportData, importData: importData, eraseAll: eraseAll, hashImport: hashImport, importPacked: importPacked,
       info: function () { return {drives: agg.drives, miles: agg.m / 1609.34, hours: agg.ms / 3600000, cells: agg.cells.size, events: agg.ev.length, storage: mode, error: loadErr}; },
@@ -2805,7 +2811,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v11.10</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v11.11</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -2993,7 +2999,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v11.10 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v11.11 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
@@ -3152,6 +3158,7 @@ const kmap = (() => {
     end: () => safe(() => m.end()),
     flush: () => safe(() => m.flush()),
     words: p => safe(() => m.areaWords(p), ''),
+    odds: p => safe(() => (m.areaOdds ? m.areaOdds(p) : null), null),
     setEstimates: l => safe(() => m.setEstimates && m.setEstimates(l)),
     ui: () => safe(() => ui || (ui = m.mount($('#mapView'))), null),
     view: fn => safe(() => { if (!ui && fn === 'hide') return; if (!ui) ui = m.mount($('#mapView')); if (ui) ui[fn](); }),  // show / hide / tick, errors caught
@@ -3854,6 +3861,9 @@ function estimateOf(trail, t) {
   for (const p of use) sp += Math.pow(10, (p.r - rmax) / 10) * distM({lat: la, lon: lo}, {lat: p.la, lon: p.lo}) ** 2;
   sp = Math.sqrt(sp / W);
   const last = s[s.length - 1], d0 = estDistM(rmax);
+  // loud readings far from their middle: parked gear keeps them on a short stretch of road; 3 or more, and 1 in 10, so one
+  // lucky reading from far off does not count
+  const far = use.filter(p => distM({lat: la, lon: lo}, {lat: p.la, lon: p.lo}) > 3 * d0 + 100).length, spread = far >= 3 && far >= use.length * 0.1;
   const rising = s.length >= 3 && last.r >= rmax - 1 && last.r >= s[0].r + 4 && t - last.t < 6000;
   if (rising && last.hdg != null && !isNaN(last.hdg) && (last.spd || 0) > 2) {  // still getting louder: it is ahead of you
     const ahead = Math.min(150, d0), a = last.hdg * Math.PI / 180;
@@ -3862,7 +3872,7 @@ function estimateOf(trail, t) {
   let rad = Math.max(d0, sp) + acc;
   if (use.length < 3) rad *= 1.5;
   if (rising) rad *= 1.3;
-  return {lat: la, lon: lo, r: Math.round(Math.max(25, Math.min(400, rad))), n: s.length, rising};
+  return {lat: la, lon: lo, r: Math.round(Math.max(25, Math.min(400, rad))), n: s.length, rising, rmax, spread, nowR: last.r, nowT: last.t, nowLa: last.la, nowLo: last.lo};
 }
 let estList = [], estT = 0;
 function estimatesUpdate() {
@@ -3974,17 +3984,27 @@ async function compAsk() {  // must run inside a tap on iPhone
   compBind(); return true;
 }
 const compLive = () => comp.on && comp.hdg != null && performance.now() - comp.t < 2000;
+// v11.11, from drive 4: the dot is where the signal was loudest. That is right for parked gear, but gear riding along with
+// you (heard at -68 to -83 dBm, so about 40-150 ft away, for 2.5 minutes) was drawn 500-1,900 ft behind. When the signal
+// now says it is much closer than that spot, it is moving with you: a ring, side unknown. Not heard for 20 s: off the radar
+// (it stays on the map). Driving faster than 10 mph, the GPS course beats the phone compass, which car metal and magnetic
+// mounts throw off; the compass is used when stopped or slow.
+// moving with you: at its last reading it was much closer than the loudest spot, or its loud readings ran along a stretch of
+// road far longer than a signal that strong carries (judged where you were at each reading: they come 1-15 s apart)
+const withYou = e => distM({lat: e.nowLa, lon: e.nowLo}, e) > 3 * estDistM(e.nowR) + 100 || e.spread;
 function radarTargets(t) {
-  const g = here(), out = [];
-  if (compLive()) rad.hdg = comp.hdg;
-  else if (g && g.hdg != null && !isNaN(g.hdg) && (g.spd || 0) > 2) rad.hdg = g.hdg;
-  else if (rad.comp) rad.hdg = null;  // compass just went away: back to north up until driving gives a heading
-  rad.comp = compLive();
+  const g = here(), out = [], gpsH = g && g.hdg != null && !isNaN(g.hdg) && (g.spd || 0) > 2;
+  rad.comp = compLive() && !(gpsH && g.spd > 4.5);
+  if (rad.comp) rad.hdg = comp.hdg;
+  else if (gpsH) rad.hdg = g.hdg;
+  else if (rad.compWas) rad.hdg = null;  // compass just went away: back to north up until driving gives a heading
+  rad.compWas = compLive();
   const shown = new Set();
   for (const e of estList) {
-    if (!g || t - (nets.get(e.id)?.last || t) > 300000) continue;
+    if (!g || !e.live) continue;
     const d = distM(g, e), b = bearingDeg(g, e);
-    out.push({d, r: e.r, rel: rad.hdg == null ? b : b - rad.hdg, lvl: e.lvl, live: e.live, label: e.label.split(' · ')[0], rising: e.rising, dir: true});
+    if (withYou(e)) out.push({d: 0, r: estDistM(e.nowR) * 1.4, rel: 0, lvl: e.lvl, live: true, label: e.label.split(' · ')[0], dir: false, withYou: true});
+    else out.push({d, r: e.r, rel: rad.hdg == null ? b : b - rad.hdg, lvl: e.lvl, live: e.live, label: e.label.split(' · ')[0], rising: e.rising, dir: true});
     shown.add(e.id);
   }
   const a = alertId && nets.get(alertId);  // the alert on screen with no estimate yet (no GPS): a ring at the signal's distance
@@ -4071,8 +4091,8 @@ function radarFrame() {
   if (best && best.test && !best.dir) {
     txt = `<span class="rt">●</span> <b>Test: ${esc(best.label)}</b> · ~${Math.round(best.r / 1.4 * 3.281 / 10) * 10} ft, side unknown${best.trend ? ' · ' + best.trend : ''}${tg.length > 1 ? ` · +${tg.length - 1} more` : ''}`;
   } else if (best) {
-    const ft = Math.round(best.d * 3.281 / 50) * 50, where = !best.dir || best.d <= best.r ? 'close by, side unknown' :
-      Math.abs(((best.rel % 360) + 540) % 360 - 180) < 40 ? `~${ft} ft ahead` : Math.abs(((best.rel % 360) + 540) % 360 - 180) > 140 ? `~${ft} ft behind` : `~${ft} ft to the side`;
+    const ft = Math.round(best.d * 3.281 / 50) * 50, where = best.withYou ? 'close by, moving with you, side unknown' : !best.dir || best.d <= best.r ? 'close by, side unknown' :
+      Math.abs(((best.rel % 360) + 540) % 360 - 180) < 40 ? `~${ft} ft ahead` : Math.abs(((best.rel % 360) + 540) % 360 - 180) > 140 ? `passed it ~${ft} ft back` : `~${ft} ft to the side`;
     txt = `<span class="${best.test ? 'rt' : best.lvl >= 2 ? 'rp' : 'rm'}">●</span> <b>${best.test ? 'Test: ' : ''}${esc(best.label)}</b> · ${where}${best.dir && best.rising ? ' · getting closer' : ''}${tg.length > 1 ? ` · +${tg.length - 1} more` : ''}`;
   } else if (radTest.on) {
     const left = Math.ceil((radTest.t0 + 15000 - t) / 1000);
@@ -4837,18 +4857,21 @@ function addSpot(p) {
   if (s) { s.n++; s.t = now(); } else mem.spots.push({la: r3(p.lat), lo: r3(p.lon), n: 1, t: now()});
   saveMem();
 }
-function checkSpots(t) {  // heads-up when you drive toward a place where you marked police before (once per 10 min per spot)
+// v11.11: a silent note in the event list, only for real hotspots: police seen in 3 or more of your passes and in at least
+// 4 of every 10. No sound, no voice: a place where police were once is not a police car now, and with a full map the old
+// spoken heads-up went off all the time. Once per 30 min per spot.
+const HOT_MIN = 3, HOT_SHARE = 0.4;
+function checkSpots(t) {
   const g = here(), v = mySpd();
   if (!g || v == null || v < 3) return;
   for (const s of mem.spots) {
     const k = s.la + ',' + s.lo, d = distM(g, {lat: s.la, lon: s.lo}), prev = st.spotD[k];
     st.spotD[k] = d;
-    if (d < SPOT_WARN_M && prev != null && prev > d + 1 && t - (st.spotWarn[k] || 0) > 600000) {
+    if (d < SPOT_WARN_M && prev != null && prev > d + 1 && t - (st.spotWarn[k] || 0) > 1800000) {
+      const o = kmap.odds({lat: s.la, lon: s.lo}), cops = Math.max(o ? o.cops : 0, s.n), passes = o && o.passes ? Math.max(o.passes, cops) : 0;
+      if (cops < HOT_MIN || (passes && cops / passes < HOT_SHARE)) continue;
       st.spotWarn[k] = t;
-      const w = kmap.words({lat: s.la, lon: s.lo});  // map history: cops in how many passes, and how many at this time of day
-      addEvent(`Heads-up: ${w ? 'police seen near here ' + w : 'you marked police near here ' + (s.n === 1 ? 'once' : s.n + ' times')} (about ${Math.round(d * 3.281 / 10) * 10} ft away)`, 'warn');
-      play('maybe');
-      speak(w ? 'Police seen near here before, ' + w : 'Police seen near here before');
+      addEvent(`Police hangout ahead: seen here ${cops} times${passes ? ' in ' + passes + ' passes' : ''} (about ${Math.round(d * 3.281 / 10) * 10} ft away)`, 'info');
     }
   }
 }
