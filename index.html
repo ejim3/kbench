@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="11.8">
+<meta name="kbench-version" content="11.9">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -138,6 +138,11 @@ body[data-tab=drive] #vDrive,body[data-tab=nearby] #vNearby,body[data-tab=map] #
 
 /* ---------- drive: strip chart, tiles, meta ---------- */
 .strip{padding:14px 14px 10px}
+#radarCard{padding:12px 12px 10px}
+#radarCv{display:block;width:100%;max-width:340px;aspect-ratio:1/1;margin:6px auto 4px;border-radius:50%;touch-action:manipulation}
+#radarTxt{font-size:13px;line-height:1.35;color:var(--muted);text-align:center;min-height:18px}
+#radarTxt b{color:var(--text)}
+#radarTxt .rp{color:var(--police)}#radarTxt .rm{color:var(--maybe)}
 .strip-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
 .strip-h h3,.pl span{margin:0;font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
 .lg{display:flex;gap:10px;font-size:12px;color:var(--muted);white-space:nowrap}
@@ -2799,7 +2804,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v11.8</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v11.9</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -2840,6 +2845,12 @@ body.testing{padding-bottom:24px}
             <div class="ans"><button data-ans="1">Yes, cop</button><button data-ans="5">Not a cop</button><button data-ans="6">Can't see it</button></div></div>
           <div class="ans-done">✓ Answer saved. It learns from this.</div>
         </div>
+      </section>
+
+      <section class="card" id="radarCard">
+        <div class="strip-h"><h3>Radar</h3><span class="fine" id="radarSub"></span></div>
+        <canvas id="radarCv" aria-label="Radar: where police-style gear probably is, your car in the middle"></canvas>
+        <div id="radarTxt"></div>
       </section>
 
       <section class="card strip">
@@ -2981,7 +2992,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v11.8 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v11.9 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
@@ -3723,12 +3734,22 @@ const SOUNDS = {
   maybe: [[988, .13], [0, .08], [988, .13]],
   lost: [[880, .25], [0, .1], [587, .4]],
   back: [[660, .1], [0, .05], [990, .18]],
-  tick: [[1320, .035, .8]],  // closeness beep
+  tick: () => pingPcm(),  // closeness beep: a short sonar ping
 };
 const snd = {};
+function pingPcm() {  // v11.9: sonar-style ping, 1.5 kHz gliding down a little, fast attack, short ring-out
+  const n = Math.round(SR * 0.14), pcm = new Float32Array(n);
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SR, hz = 1500 - 220 * Math.min(1, t / 0.14);
+    ph += hz / SR;
+    pcm[i] = Math.sin(2 * Math.PI * ph) * Math.min(1, t / 0.003) * Math.exp(-t / 0.032) * 0.95;
+  }
+  return pcm;
+}
 function soundInit() {
   for (const [k, segs] of Object.entries(SOUNDS)) {
-    const pcm = tonePcm(segs);
+    const pcm = typeof segs === 'function' ? segs() : tonePcm(segs);
     try { const a = new Audio(wavUrl(pcm)); a.preload = 'auto'; snd[k] = {a, pcm, ok: false}; } catch (e) { snd[k] = {a: null, pcm, ok: false}; }
   }
 }
@@ -3894,6 +3915,101 @@ function tickLoop() {
   const x = Math.max(0, Math.min(1, (tk.ema + 95) / 45));  // -95 dBm -> 0, -50 dBm -> 1
   sched(Math.round(1600 * Math.pow(0.1, x)));  // 1.6 s far ... 0.16 s right next to it
 }
+// ----- v11.9: radar (sonar-style) on the Drive tab -----
+// Your car in the middle, pointing up (the way you are driving). Rings show distance. Each police-style estimate is a blip at
+// where it probably is; the shaded band around it is how unsure that is (one antenna cannot tell left from right, so the band
+// is wide; close up, the gear can be on any side, so it shows as a ring around you). No GPS: a ring at the distance the
+// signal suggests. The sweep lights blips up as it passes, like a sonar screen.
+const rad = {raf: 0, last: 0, hdg: null, sweep0: performance.now()};
+const bearingDeg = (a, b) => {
+  const f1 = a.lat * Math.PI / 180, f2 = b.lat * Math.PI / 180, dl = (b.lon - a.lon) * Math.PI / 180;
+  return (Math.atan2(Math.sin(dl) * Math.cos(f2), Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl)) * 180 / Math.PI + 360) % 360;
+};
+function radarTargets(t) {
+  const g = here(), out = [];
+  if (g && g.hdg != null && !isNaN(g.hdg) && (g.spd || 0) > 2) rad.hdg = g.hdg;
+  const shown = new Set();
+  for (const e of estList) {
+    if (!g || t - (nets.get(e.id)?.last || t) > 300000) continue;
+    const d = distM(g, e), b = bearingDeg(g, e);
+    out.push({d, r: e.r, rel: rad.hdg == null ? b : b - rad.hdg, lvl: e.lvl, live: e.live, label: e.label.split(' · ')[0], rising: e.rising, dir: true});
+    shown.add(e.id);
+  }
+  const a = alertId && nets.get(alertId);  // the alert on screen with no estimate yet (no GPS): a ring at the signal's distance
+  if (a && !$('#alert').hidden && t - a.last < 20000 && !shown.has(a.car && cars.has(a.car) ? a.car : a.id) && !shown.has(a.id)) {
+    const r = (a.bt ? a.rssi + 10 : a.rssi) - antOff(a.bt ? 1 : a.ch);
+    out.push({d: 0, r: estDistM(r) * 1.4, rel: 0, lvl: a.alertLvl || 1, live: true, label: titleOf(a).replace(/\s*\(.*\)/, ''), dir: false});
+  }
+  return out;
+}
+function radarFrame() {
+  rad.raf = 0;
+  const cv = $('#radarCv');
+  if (!cv || tab !== 'drive' || (st.mode !== 'live' && st.mode !== 'demo') || document.hidden) return;
+  const pn = performance.now(), t = now(), tg = radarTargets(t);
+  if (pn - rad.last < (tg.length ? 33 : 100)) { rad.raf = requestAnimationFrame(radarFrame); return; }
+  rad.last = pn;
+  const W = cv.clientWidth, dpr = Math.min(3, window.devicePixelRatio || 1);
+  if (!W) { rad.raf = requestAnimationFrame(radarFrame); return; }
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(W * dpr); }
+  const c = cv.getContext('2d'), R = W / 2 - 2, cx = W / 2, cy = W / 2, TAU = Math.PI * 2;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // range: the smallest of 300 / 600 / 1200 / 2500 ft that fits every target
+  const need = Math.max(0, ...tg.map(x => (x.d + x.r) * 3.281));
+  const rangeFt = [300, 600, 1200, 2500].find(f => f >= need * 1.05) || 2500, pxPerM = R / (rangeFt / 3.281);
+  // scope
+  const bg = c.createRadialGradient(cx, cy, 0, cx, cy, R);
+  bg.addColorStop(0, '#07301c'); bg.addColorStop(1, '#010b06');
+  c.fillStyle = bg; c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.fill();
+  c.strokeStyle = 'rgba(70,230,140,.28)'; c.lineWidth = 1;
+  for (let i = 1; i <= 4; i++) { c.beginPath(); c.arc(cx, cy, R * i / 4, 0, TAU); c.stroke(); }
+  c.beginPath(); c.moveTo(cx - R, cy); c.lineTo(cx + R, cy); c.moveTo(cx, cy - R); c.lineTo(cx, cy + R); c.stroke();
+  c.fillStyle = 'rgba(110,240,170,.7)'; c.font = '600 10px -apple-system,system-ui,sans-serif'; c.textAlign = 'left';
+  c.textAlign = 'right';
+  for (let i = 2; i <= 4; i += 2) c.fillText(Math.round(rangeFt * i / 4) + ' ft', cx + R * i / 4 - 4, cy - 4);  // along the right-hand line
+  c.textAlign = 'center'; c.font = '700 10px -apple-system,system-ui,sans-serif';
+  c.fillText(rad.hdg == null ? 'N' : 'AHEAD', cx, cy - R + 13); c.fillText(rad.hdg == null ? 'S' : 'BEHIND', cx, cy + R - 6);
+  // sweep: 2.4 s a turn, a fading tail
+  const sw = ((pn - rad.sweep0) / 2400 % 1) * TAU;
+  for (let k = 0; k < 24; k++) {
+    const a1 = sw - k * 0.035, a0 = a1 - 0.036;
+    c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, R, a0 - Math.PI / 2, a1 - Math.PI / 2); c.closePath();
+    c.fillStyle = `rgba(60,255,150,${0.22 * (1 - k / 24)})`; c.fill();
+  }
+  // targets
+  for (const x of tg) {
+    const red = x.lvl >= 2, col = red ? '255,59,78' : '255,173,51', rr = Math.max(8, x.r * pxPerM);
+    if (!x.dir || x.d <= x.r) {  // direction unknown: a ring around you
+      c.beginPath(); c.arc(cx, cy, Math.min(R, Math.max(rr, 10)), 0, TAU);
+      c.lineWidth = 6; c.strokeStyle = `rgba(${col},${x.live ? .55 : .25})`; c.stroke(); c.lineWidth = 1;
+      continue;
+    }
+    const a = x.rel * Math.PI / 180, dp = Math.min(R - 4, x.d * pxPerM), bx = cx + dp * Math.sin(a), by = cy - dp * Math.cos(a);
+    const hw = Math.asin(Math.min(1, x.r / x.d));  // half-width of the unsure band
+    c.beginPath(); c.arc(cx, cy, Math.min(R, (x.d + x.r) * pxPerM), a - hw - Math.PI / 2, a + hw - Math.PI / 2);
+    c.arc(cx, cy, Math.max(0, (x.d - x.r) * pxPerM), a + hw - Math.PI / 2, a - hw - Math.PI / 2, true); c.closePath();
+    c.fillStyle = `rgba(${col},${x.live ? .18 : .08})`; c.fill();
+    const since = ((sw - a) % TAU + TAU) % TAU / TAU, glow = x.live ? 0.45 + 0.55 * Math.exp(-since * 4) : 0.35;  // brightest right after the sweep
+    c.beginPath(); c.arc(bx, by, 6 + 5 * glow, 0, TAU); c.fillStyle = `rgba(${col},${0.25 * glow})`; c.fill();
+    c.beginPath(); c.arc(bx, by, 5, 0, TAU); c.fillStyle = `rgba(${col},${glow})`; c.fill();
+  }
+  // you
+  c.fillStyle = '#4da3ff'; c.beginPath(); c.moveTo(cx, cy - 9); c.lineTo(cx + 6, cy + 6); c.lineTo(cx, cy + 3); c.lineTo(cx - 6, cy + 6); c.closePath(); c.fill();
+  c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke(); c.lineWidth = 1;
+  // words under the scope
+  const best = tg.slice().sort((p, q) => q.lvl - p.lvl || p.d - q.d)[0];
+  let txt = '';
+  if (best) {
+    const ft = Math.round(best.d * 3.281 / 50) * 50, where = !best.dir || best.d <= best.r ? 'close by, side unknown' :
+      Math.abs(((best.rel % 360) + 540) % 360 - 180) < 40 ? `~${ft} ft ahead` : Math.abs(((best.rel % 360) + 540) % 360 - 180) > 140 ? `~${ft} ft behind` : `~${ft} ft to the side`;
+    txt = `<span class="${best.lvl >= 2 ? 'rp' : 'rm'}">●</span> <b>${esc(best.label)}</b> · ${where}${best.dir && best.rising ? ' · getting closer' : ''}${tg.length > 1 ? ` · +${tg.length - 1} more` : ''}`;
+  } else txt = here() ? 'Nothing police-style nearby' : 'Turn on GPS to place what it hears';
+  const rt = $('#radarTxt'); if (rt.innerHTML !== txt) rt.innerHTML = txt;
+  const sub = rad.hdg == null ? 'north up' : 'your direction up';
+  if ($('#radarSub').textContent !== sub) $('#radarSub').textContent = sub;
+  rad.raf = requestAnimationFrame(radarFrame);
+}
+function radarKick() { if (!rad.raf) rad.raf = requestAnimationFrame(radarFrame); }
 // ----- one police car, several radios (v10) -----
 // Radios in one police car report the same switched-on time (drive data: 34/35, 110/111, 1670/1671 min). Alerting fleet boxes
 // heard within 60 s of each other whose known on-times differ by 2 min or less are one car: one alarm, one voice line, one card.
@@ -5020,6 +5136,7 @@ function render() {
   rangeControls();
   if (!tk.timer) tickLoop();
   estimatesUpdate();
+  radarKick();
   if (tab === 'map') kmap.view('tick');
   const t = now(), b = st.board, m = st.mode;
   // status strip
