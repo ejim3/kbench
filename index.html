@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>KBench Live</title>
-<meta name="kbench-version" content="11.15">
+<meta name="kbench-version" content="11.16">
 <style>
 :root{
   --bg:#07090d;--surface:#10141b;--surface2:#171c25;--line:#232b38;--text:#eef3f9;--muted:#8b97a8;--faint:#566273;
@@ -2931,7 +2931,7 @@ body.testing{padding-bottom:24px}
     <section id="start">
       <div class="brand">
         <div class="logo"><svg viewBox="0 0 40 40"><path d="M8 26a14 14 0 0 1 24 0" opacity=".45"/><path d="M12.5 28.5a9 9 0 0 1 15 0" opacity=".75"/><circle cx="20" cy="31" r="2.6" fill="#fff" stroke="none"/><path d="M4 22a20 20 0 0 1 32 0" opacity=".25"/></svg></div>
-        <div><h1>KBench Live<span class="ver">v11.15</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
+        <div><h1>KBench Live<span class="ver">v11.16</span></h1><p class="tagline">Police-style gear radar for your DriveLog2 board</p></div>
       </div>
       <p id="startMsg">Plug the board in, then tap Connect and pick <b>KBench</b>.</p>
       <button id="connectBig" class="btn block big primary">Connect to the board</button>
@@ -3133,7 +3133,7 @@ body.testing{padding-bottom:24px}
 
     <h2 class="sec-h">Log</h2>
     <details class="card" id="events"><summary><span id="evSum">Events</span><svg class="chev" viewBox="0 0 16 16" style="margin-left:auto"><path d="M3 6l5 5 5-5"/></svg></summary><ol id="evlist"></ol></details>
-    <p class="fine">KBench Live v11.15 · receive-only · data stays on this phone and the board</p>
+    <p class="fine">KBench Live v11.16 · receive-only · data stays on this phone and the board</p>
   </div>
 </main>
 
@@ -3368,7 +3368,7 @@ function here() { const g = st.gps; return g && now() - g.t < GPS_AGE && g.acc <
 // Bluetooth gear sends ~10 dB weaker than a router, so the same reading means closer
 // v10.1: the plug-in antenna hears everything stronger. Distance words subtract the gain the board measured for it
 // (ANT TEST), per band, so "close" still means close. 0 on the built-in antenna.
-const antOff = ch => st.board && st.board.ant === 'EXT' ? ((+ch > 14 ? st.board.ao5 : st.board.ao24) || 0) : 0;
+const antOff = ch => st.board && (st.board.ant === 'EXT' || st.board.ant === 'BOTH') ? ((+ch > 14 ? st.board.ao5 : st.board.ao24) || 0) : 0;
 const nearOf = n => nearWord(n.bt ? n.rssi + 10 : n.rssi, n.bt ? 1 : n.ch);
 const nearWord = (r, ch) => (r -= antOff(ch || 1)) >= -50 ? 'right next to you' : r >= -60 ? 'very close' : r >= -70 ? 'close' : r >= -80 ? 'nearby' : r >= -88 ? 'far' : 'very far';
 const kindInfo = k => KIND[k] || {cat: 'router', name: 'Identifying…'};
@@ -4041,7 +4041,7 @@ function handleLine(line) {
         st.board.ant = f[2];
         if ((f[3] || '') !== '') { st.board.ao24 = +f[3] || 0; st.board.ao5 = +f[4] || 0; }  // firmware 11: measured plug-in gain
         antShow();
-        if (was && was !== f[2]) addEvent(`Board switched to the ${f[2] === 'EXT' ? 'plug-in' : 'built-in'} antenna`, 'good');
+        if (was && was !== f[2]) addEvent(f[2] === 'BOTH' ? 'Board listens with both antennas in turn' : `Board switched to the ${f[2] === 'EXT' ? 'plug-in' : 'built-in'} antenna`, 'good');
       }
       if (f[1] === 'ANTTEST') antTestLine(f);
       if (f[1] === 'BLE' && /^\d+$/.test(f[2] || '')) {
@@ -7059,14 +7059,15 @@ $('#rvHide').onclick = () => { st.rvHideT = now(); $('#review').hidden = true; }
 $('#sndB').onclick = () => { st.sound = !st.sound; store.kbSound = st.sound ? '1' : '0'; if (st.sound) st.mutedAlarm = 0; audioUnlock(); if (st.sound) play('maybe'); render(); sndCheck(); };
 function antShow() {
   const a = st.board && st.board.ant, at = st.board && st.board.antTest, t = now();
-  $('#antB').textContent = a === 'EXT' ? 'Plug-in ⇄' : a === 'INT' ? 'Built-in ⇄' : 'Antenna ?';
+  $('#antB').textContent = a === 'EXT' ? 'Plug-in ⇄' : a === 'INT' ? 'Built-in ⇄' : a === 'BOTH' ? 'Both ⇄' : 'Antenna ?';
   $('#antB').hidden = !a;  // only boards with the antenna switch report it
   $('#antRow').hidden = !a;
   const run = at && at.end && t < at.end + 15000;
   $('#antTestB').hidden = !a || !(+st.board.fw >= 11);
   $('#antTestB').textContent = run ? `Testing ${Math.max(0, Math.ceil((at.end - t) / 1000))} s` : 'Test 2 min';
   $('#antSub').textContent = run ? 'Switching antennas every stop and comparing each network…' : at && at.res ? at.res
-    : a === 'EXT' ? `Plug-in antenna${st.board.ao24 || st.board.ao5 ? ` (+${st.board.ao24 || 0} dB 2.4 GHz, +${st.board.ao5 || 0} dB 5 GHz)` : ''}` : 'Which antenna the board listens with';
+    : a === 'EXT' ? `Plug-in antenna${st.board.ao24 || st.board.ao5 ? ` (+${st.board.ao24 || 0} dB 2.4 GHz, +${st.board.ao5 || 0} dB 5 GHz)` : ''}`
+    : a === 'BOTH' ? 'Both antennas in turn: plug-in ahead, built-in all around' : 'Which antenna the board listens with';
 }
 // v10.1 (firmware 11): ANT TEST compares the two antennas on every network it hears and keeps the better one.
 let antTimer = null;
@@ -7115,7 +7116,7 @@ antShow();
 $('#antB').onclick = () => {  // A/B test: switch the board between its chip antenna and the IPEX socket (saved on the board)
   const a = st.board && st.board.ant;
   if (!a) { toast('Connect to the board first (needs board firmware from Dec 16 or later)'); return; }
-  const next = a === 'EXT' ? 'INT' : 'EXT';
+  const next = a === 'EXT' ? (+st.board.fw >= 15 ? 'BOTH' : 'INT') : a === 'BOTH' ? 'INT' : 'EXT';  // v11.16: firmware 15 adds both in turn
   if (next === 'EXT' && !confirm('Switch to the plug-in antenna? Only do this with an antenna plugged into the board, or it will hear almost nothing.' + (+st.board.fw >= 11 ? ' (Test 2 min picks the better one for you and measures it.)' : ''))) return;
   sendCmd('ANT ' + next);
 };
